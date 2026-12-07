@@ -26,6 +26,7 @@ from .ingest import apply_payload, check_heartbeats, purge_stale
 from .notifiers import Dispatcher
 from .rules import STATUS_FR, evaluate
 from .settings import EdgeSettings
+from .reperes import calcul as calcul_reperes
 from .timefmt import paris
 from .ui_rules import effective_settings
 
@@ -236,6 +237,7 @@ def create_app(settings: EdgeSettings, dispatcher: Any = None, run_loop: bool = 
             "heartbeat_timeout": settings.heartbeat_timeout,
             # Le détail (mode expert) n'est servi qu'avec le mot de passe des Paramètres.
             "expert": is_admin(request),
+            "reperes": calcul_reperes(settings.reperes, states),
         })
 
     @app.post("/ui/ack")

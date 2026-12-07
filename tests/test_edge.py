@@ -441,3 +441,37 @@ def test_favicon_public_et_version_dans_entete(client):
     r = client.get("/favicon.ico")
     assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg+xml")
     assert client.get("/favicon.svg").content.startswith(b"<svg")
+
+
+# -- Petits feux d'accueil -----------------------------------------------------
+
+def _reseau(switchs):
+    return IngestPayload(core_id="core-test", results=[CheckResult(
+        source="sante", key="indicateur:reseau", name="Réseau (switchs)", category="Réseau (switchs)",
+        status=Status.OK, message="x", details={"switchs": switchs})]).model_dump(mode="json")
+
+
+def _sw(nom, feu="vert", alias=None):
+    return {"nom": nom, "alias": alias, "feu": feu, "etat": "en_ligne" if feu == "vert" else "hors_ligne"}
+
+
+def test_reperes_switch_et_linkt(client):
+    client.post("/api/v1/ingest", headers=AUTH, json=_reseau([
+        _sw("SW-ROB-1ET-LTA-01"), _sw("SW-GIPC-01", "rouge"), _sw("COEUR", alias={"5_m1": "COEUR - HDV - M1"}),
+        _sw("SW-ECOLE-1", "rouge", "ECOLE 1 - LINKT"), _sw("SW-ECOLE-2", "vert", "ECOLE 2 - LinkT")]))
+    html = client.get("/").text
+    zone = html[html.index('class="reperes"'):html.index("</ul>", html.index('class="reperes"'))]
+    assert 'repere s-ok" title="SW-ROB-1ET-LTA-01 : en ligne"' in zone           # Robespierre
+    assert 'repere s-critical" title="SW-GIPC-01 : hors ligne"' in zone          # GIPC
+    assert 'repere s-ok" title="COEUR : en ligne"' in zone                       # Mairie
+    assert 'repere s-warning" title="1/2 switchs linkt en ligne"' in zone        # LinkT : 1 sur 2 (casse ignorée)
+
+
+def test_reperes_inconnus_sans_liste_de_switchs(client):
+    html = client.get("/").text
+    assert html.count("repere s-unknown") == 4 and "Liste des switchs indisponible" in html
+
+
+def test_repere_linkt_rouge_si_tous_hors_ligne(client):
+    client.post("/api/v1/ingest", headers=AUTH, json=_reseau([_sw("A", "rouge", "X - LINKT"), _sw("B", "rouge", "Y - LINKT")]))
+    assert 'repere s-critical" title="0/2 switchs linkt en ligne"' in client.get("/").text

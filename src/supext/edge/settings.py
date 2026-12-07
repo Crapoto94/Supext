@@ -49,6 +49,34 @@ class Rule(BaseModel):
     notify_recovery: bool = True
 
 
+class Repere(BaseModel):
+    """Petit feu affiché en haut de l'accueil (vues simple et expert).
+
+    switch : nom exact d'un switch de l'indicateur réseau (vert = en ligne) ;
+    motif  : texte cherché dans le nom ou l'alias de tous les switchs (ex. « linkt ») : vert si tous
+             sont en ligne, orange si certains sont hors ligne, rouge si aucun ne répond.
+    """
+
+    nom: str
+    switch: str | None = None
+    motif: str | None = None
+
+    @model_validator(mode="after")
+    def _un_seul(self) -> "Repere":
+        if bool(self.switch) == bool(self.motif):
+            raise ValueError(f"Repère {self.nom!r} : indiquer « switch » ou « motif » (un seul des deux)")
+        return self
+
+
+# Feux affichés par défaut ; modifiables avec `reperes:` dans edge.yaml.
+REPERES_PAR_DEFAUT = [
+    Repere(nom="Robespierre", switch="SW-ROB-1ET-LTA-01"),
+    Repere(nom="GIPC", switch="SW-GIPC-01"),
+    Repere(nom="Mairie", switch="COEUR"),
+    Repere(nom="LinkT", motif="linkt"),
+]
+
+
 class EmailSettings(BaseModel):
     host: str
     port: int = 587
@@ -98,6 +126,7 @@ class EdgeSettings(BaseModel):
     contacts: list[Contact] = Field(default_factory=list)
     groups: dict[str, Group] = Field(default_factory=dict)
     rules: list[Rule] = Field(default_factory=list)
+    reperes: list[Repere] = Field(default_factory=lambda: list(REPERES_PAR_DEFAUT))
 
     @model_validator(mode="after")
     def _check_references(self) -> "EdgeSettings":
