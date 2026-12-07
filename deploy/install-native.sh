@@ -10,8 +10,10 @@ PORT="${SUPEXT_PORT:-8090}"
 # Si une tentative Docker a eu lieu, on l'arrête pour libérer le port.
 if command -v docker >/dev/null 2>&1; then docker compose down >/dev/null 2>&1 || true; fi
 
-apt-get update -qq
-apt-get install -y -qq python3 python3-venv python3-pip git >/dev/null
+export DEBIAN_FRONTEND=noninteractive
+dpkg --configure -a </dev/null || true
+apt-get update -qq </dev/null
+apt-get install -y -qq python3 python3-venv python3-pip git </dev/null >/dev/null
 
 id supext >/dev/null 2>&1 || useradd --system --home-dir "$DIR" --shell /usr/sbin/nologin supext
 
