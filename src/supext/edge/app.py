@@ -1,0 +1,246 @@
+"""Application FastAPI de l'Edge : API, tableau de bord, boucle d'évaluation des alertes."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+from collections import defaultdict
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from supext.common.models import IngestPayload, Status
+
+from .auth import core_for_token, current_user
+from .db import Alert, CheckHistory, CheckState, CoreHeartbeat, NotificationLog, make_engine, make_sessionmaker, naive_utc
+from .ingest import apply_payload, check_heartbeats, purge_stale
+from .notifiers import Dispatcher
+from .rules import STATUS_FR, evaluate
+from .settings import EdgeSettings
+from .timefmt import paris
+
+log = logging.getLogger("supext.edge")
+templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+templates.env.filters["paris"] = paris
+
+
+class AckRequest(BaseModel):
+    source: str
+    key: str
+    comment: str | None = None
+
+
+# ---------------------------------------------------------------------------
+# Cycle d'évaluation (surveillance du Core + règles + envoi)
+# ---------------------------------------------------------------------------
+
+def _evaluate_sync(app: FastAPI, now: datetime):  # type: ignore[no-untyped-def]
+    settings: EdgeSettings = app.state.settings
+    with app.state.sessions() as session, session.begin():
+        check_heartbeats(session, settings.heartbeat_timeout, now)
+        purge_stale(session, settings.purge_after_days, now)
+        return evaluate(session, settings, now)
+
+
+async def run_cycle(app: FastAPI, now: datetime | None = None) -> None:
+    now = now or naive_utc()
+    notifications = await asyncio.to_thread(_evaluate_sync, app, now)
+    dispatcher: Dispatcher = app.state.dispatcher
+    for n in notifications:
+        deliveries = await dispatcher.send(n)
+        with app.state.sessions() as session, session.begin():
+            for d in deliveries:
+                session.add(NotificationLog(alert_id=n.alert_id, at=naive_utc(), channel=d.channel,
+                                            target=d.target, subject=n.subject, ok=d.ok, error=d.error))
+        log.info("%s %s -> %d destinataire(s)", n.channel, n.subject, len(deliveries))
+
+
+async def _evaluation_loop(app: FastAPI) -> None:
+    while True:
+        try:
+            await run_cycle(app)
+        except Exception:  # noqa: BLE001
+            log.exception("Erreur dans le cycle d'évaluation")
+        await asyncio.sleep(app.state.settings.evaluate_interval)
+
+
+# ---------------------------------------------------------------------------
+# Application
+# ---------------------------------------------------------------------------
+
+def create_app(settings: EdgeSettings, dispatcher: Any = None, run_loop: bool = True) -> FastAPI:
+    @contextlib.asynccontextmanager
+    async def lifespan(app: FastAPI):  # type: ignore[no-untyped-def]
+        task = asyncio.create_task(_evaluation_loop(app)) if run_loop else None
+        yield
+        if task:
+            task.cancel()
+
+    app = FastAPI(title="Supext Edge", version="0.1.0", lifespan=lifespan)
+    app.state.settings = settings
+    app.state.sessions = make_sessionmaker(make_engine(settings.database))
+    app.state.dispatcher = dispatcher or Dispatcher(settings.notifiers)
+
+    from .admin import router as admin_router
+    app.include_router(admin_router)
+
+    def db() -> Session:  # type: ignore[misc]
+        with app.state.sessions() as session:
+            yield session
+
+    # -- Ingestion (Core -> Edge) ------------------------------------------
+
+    @app.post("/api/v1/ingest")
+    def ingest(payload: IngestPayload, request: Request, session: Session = Depends(db)) -> dict:
+        core_id = core_for_token(settings.ingest_tokens, request.headers.get("authorization"))
+        if core_id != payload.core_id:
+            raise HTTPException(403, "Ce jeton n'appartient pas à ce Core")
+        with session.begin():
+            count = apply_payload(session, payload)
+        return {"received": count}
+
+    # -- Lecture -------------------------------------------------------------
+
+    @app.get("/healthz")
+    def healthz() -> dict:
+        return {"status": "ok"}
+
+    @app.get("/api/v1/summary")
+    def summary(session: Session = Depends(db), user: str = Depends(current_user)) -> dict:
+        return _summary(session, naive_utc())
+
+    @app.get("/api/v1/checks")
+    def checks(category: str | None = None, min_status: Status | None = None,
+               session: Session = Depends(db), user: str = Depends(current_user)) -> list[dict]:
+        q = select(CheckState).order_by(CheckState.category, CheckState.name)
+        if category:
+            q = q.where(CheckState.category == category)
+        rows = session.scalars(q)
+        if min_status:
+            rows = (r for r in rows if Status(r.status).severity >= min_status.severity)
+        return [_public(_state_dict(r)) for r in rows]
+
+    @app.get("/api/v1/history")
+    def history(source: str, key: str, limit: int = 100,
+                session: Session = Depends(db), user: str = Depends(current_user)) -> list[dict]:
+        q = (select(CheckHistory).where(CheckHistory.source == source, CheckHistory.key == key)
+             .order_by(CheckHistory.at.desc()).limit(min(limit, 1000)))
+        return [{"status": h.status, "message": h.message, "at": h.at.isoformat() + "Z"} for h in session.scalars(q)]
+
+    @app.get("/api/v1/alerts")
+    def alerts(open_only: bool = True, session: Session = Depends(db), user: str = Depends(current_user)) -> list[dict]:
+        q = select(Alert).order_by(Alert.opened_at.desc()).limit(500)
+        if open_only:
+            q = q.where(Alert.closed_at.is_(None))
+        return [{"id": a.id, "rule": a.rule, "source": a.source, "key": a.key, "status": a.status,
+                 "opened_at": a.opened_at.isoformat() + "Z", "steps_sent": a.next_step,
+                 "closed_at": a.closed_at.isoformat() + "Z" if a.closed_at else None}
+                for a in session.scalars(q)]
+
+    @app.get("/api/v1/notifications")
+    def notifications(limit: int = 100, session: Session = Depends(db), user: str = Depends(current_user)) -> list[dict]:
+        q = select(NotificationLog).order_by(NotificationLog.at.desc()).limit(min(limit, 1000))
+        return [{"at": n.at.isoformat() + "Z", "channel": n.channel, "target": n.target,
+                 "subject": n.subject, "ok": n.ok, "error": n.error} for n in session.scalars(q)]
+
+    # -- Acquittement ------------------------------------------------------
+
+    @app.post("/api/v1/ack")
+    def ack(body: AckRequest, session: Session = Depends(db), user: str = Depends(current_user)) -> dict:
+        return {"acknowledged": _ack(session, body.source, body.key, user, body.comment)}
+
+    # -- Interface web ------------------------------------------------------
+
+    @app.get("/", response_class=HTMLResponse)
+    def dashboard(request: Request, session: Session = Depends(db), user: str = Depends(current_user)):  # type: ignore[no-untyped-def]
+        now = naive_utc()
+        data = _summary(session, now)
+        states = list(session.scalars(select(CheckState).order_by(CheckState.category, CheckState.name)))
+        by_cat: dict[str, list[dict]] = defaultdict(list)
+        for s in states:
+            by_cat[s.category].append(_state_dict(s, now))
+        problems = sorted((d for items in by_cat.values() for d in items if d["status"] != "ok"),
+                          key=lambda d: -Status(d["status"]).severity)
+        return templates.TemplateResponse(request, "dashboard.html", {
+            "summary": data, "by_cat": dict(sorted(by_cat.items())), "problems": problems,
+            "status_fr": STATUS_FR, "user": user, "now": now,
+            "heartbeat_timeout": settings.heartbeat_timeout,
+        })
+
+    @app.post("/ui/ack")
+    def ui_ack(source: str = Form(...), key: str = Form(...), comment: str = Form(""),
+               session: Session = Depends(db), user: str = Depends(current_user)) -> RedirectResponse:
+        _ack(session, source, key, user, comment or None)
+        return RedirectResponse("/", status_code=303)
+
+    return app
+
+
+def _ack(session: Session, source: str, key: str, user: str, comment: str | None) -> bool:
+    with session.begin():
+        state = session.get(CheckState, (source, key))
+        if state is None or state.status == Status.OK:
+            return False
+        state.ack_by, state.ack_at, state.ack_comment = user, naive_utc(), comment
+    return True
+
+
+def _age(now: datetime, dt: datetime) -> str:
+    s = int((now - dt).total_seconds())
+    if s < 120:
+        return f"{s} s"
+    if s < 7200:
+        return f"{s // 60} min"
+    if s < 172800:
+        return f"{s // 3600} h"
+    return f"{s // 86400} j"
+
+
+def _state_dict(s: CheckState, now: datetime | None = None) -> dict:
+    now = now or naive_utc()
+    return {
+        "source": s.source, "key": s.key, "name": s.name, "category": s.category,
+        "status": s.status, "message": s.message, "value": s.value, "details": s.details,
+        "measured_at": s.measured_at.isoformat() + "Z", "received_at": s.received_at.isoformat() + "Z",
+        "status_since": s.status_since.isoformat() + "Z",
+        "age": _age(now, s.received_at), "since": _age(now, s.status_since),
+        "measured_dt": s.measured_at, "since_dt": s.status_since, "received_dt": s.received_at,
+        "ack_by": s.ack_by, "ack_comment": s.ack_comment,
+    }
+
+
+def _public(d: dict) -> dict:
+    return {k: v for k, v in d.items() if not k.endswith("_dt")}
+
+
+def _summary(session: Session, now: datetime) -> dict:
+    cats: dict[str, dict[str, Any]] = {}
+    for s in session.scalars(select(CheckState)):
+        c = cats.setdefault(s.category, {"category": s.category, "total": 0, "compteurs": {},
+                                         "counts": {st.value: 0 for st in Status}, "status": Status.OK})
+        c["total"] += 1
+        cpt = (s.details or {}).get("_compteur")
+        if isinstance(cpt, dict) and "total" in cpt:
+            agg = c["compteurs"].setdefault(cpt.get("unite", "éléments"), {"ok": 0, "total": 0})
+            agg["ok"] += int(cpt.get("ok", 0))
+            agg["total"] += int(cpt["total"])
+        c["counts"][s.status] += 1
+        c["status"] = Status.worst([c["status"], Status(s.status)])
+    cores = [{"core_id": hb.core_id, "last_seen": hb.last_seen.isoformat() + "Z", "age": _age(now, hb.last_seen),
+              "age_s": (now - hb.last_seen).total_seconds()}
+             for hb in session.scalars(select(CoreHeartbeat))]
+    categories = sorted(cats.values(), key=lambda c: c["category"])
+    return {
+        "status": Status.worst([c["status"] for c in categories]).value,
+        "categories": [{**c, "status": c["status"].value} for c in categories],
+        "cores": cores,
+        "generated_at": now.isoformat() + "Z",
+    }

@@ -1,0 +1,45 @@
+# Supext Core : tourne DANS le SI de la ville.
+# Copier en config/core.yaml. Les secrets passent par variables d'environnement : ${NOM}.
+
+core_id: mairie-core
+
+edge:
+  url: ${SUPEXT_EDGE_URL:-http://127.0.0.1:8000}
+  token: ${SUPEXT_INGEST_TOKEN}
+  push_interval: 60          # secondes ; chaque envoi sert aussi de « je suis vivant »
+  verify_tls: true
+
+connectors:
+  # Backend de santé de la ville (agrège dsihub, studio_irs...).
+  - id: sante
+    type: sante
+    interval: 30
+    url: https://chat.ivry94.fr/supext
+    api_key: ${SUPEXT_API_KEY}
+    use_system_proxy: false
+    max_age_minutes: 30
+
+  # Données fictives pour tester la chaîne complète. À retirer en production.
+  - id: demo
+    type: demo
+    interval: 30
+    failure_rate: 0.15
+
+  - id: sites-web
+    type: http
+    interval: 60
+    category: Applications
+    targets:
+      - name: Site internet de la ville
+        url: https://www.example.org
+        warn_ms: 3000
+
+  # - id: veeam
+  #   type: veeam
+  #   interval: 300
+  #   url: https://veeam.mairie.local:9419
+  #   username: ${VEEAM_USER}
+  #   password: ${VEEAM_PASSWORD}
+  #   api_version: 1.1-rev2
+  #   max_age_hours: 26
+  #   verify_tls: false

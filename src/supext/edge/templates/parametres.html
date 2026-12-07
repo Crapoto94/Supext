@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Supext – Paramètres{% endblock %}
+{% block meta %}
+  <form method="post" action="/parametres/logout" class="inline"><button type="submit">Se déconnecter</button></form>
+{% endblock %}
+{% block content %}
+{% if ok %}<div class="banner p-ok">{{ ok }}</div>{% endif %}
+{% if err %}<div class="banner p-critical">{{ err }}</div>{% endif %}
+
+<div class="card">
+  <h2>SMS</h2>
+  <dl class="kv">
+    <dt>Fournisseur</dt><dd>{{ sms.provider }}{% if sms.provider == 'console' %} (aucun envoi réel){% endif %}</dd>
+    {% if sms.provider == 'frizbi' %}
+      <dt>API</dt><dd>{{ sms.api_url }}</dd>
+      <dt>Identifiant</dt><dd>{{ 'défini' if sms.login else 'manquant' }}</dd>
+      <dt>Mot de passe</dt><dd>{{ 'défini' if sms.password else 'manquant' }}</dd>
+    {% endif %}
+    <dt>Émetteur</dt><dd>{{ sms.sender or '—' }}</dd>
+  </dl>
+  <p></p>
+  <form method="post" action="/parametres/sms/test-connexion" class="inline">
+    <button type="submit">Tester la connexion à l'API</button>
+    <span class="muted">Vérifie les identifiants, sans envoyer de SMS.</span>
+  </form>
+  <p></p>
+  <form method="post" action="/parametres/sms/test-envoi" class="inline"
+        onsubmit="return confirm('Envoyer un vrai SMS au ' + this.mobile.value + ' ?')">
+    <input name="mobile" placeholder="06 12 34 56 78" required style="width:160px">
+    <input name="message" value="Test Supext : l'envoi de SMS fonctionne." maxlength="300" style="width:340px">
+    <button class="primary" type="submit">Envoyer un SMS de test</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Autres canaux</h2>
+  <dl class="kv">
+    <dt>Mail (SMTP)</dt><dd>{{ 'configuré' if email_configured else 'non configuré' }}</dd>
+    <dt>Teams</dt><dd>{{ settings.groups.values()|selectattr('teams_webhook')|list|length }} groupe(s) avec webhook</dd>
+  </dl>
+</div>
+
+<div class="card">
+  <h2>Contacts et groupes</h2>
+  <table>
+    <tr><th>Groupe</th><th>Membres</th><th>Teams</th></tr>
+    {% for name, g in settings.groups.items() %}
+    <tr>
+      <td>{{ name }}</td>
+      <td>{% for m in g.members %}{% set c = settings.contact(m) %}{{ c.name }}
+          <span class="muted">{{ c.email or '' }} {{ c.phone or '(pas de mobile)' }}</span>{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+      <td class="muted">{{ 'oui' if g.teams_webhook else 'non' }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+
+<div class="card">
+  <h2>Règles d'alerte</h2>
+  <table>
+    <tr><th>Règle</th><th>Déclenchement</th><th>Étapes</th></tr>
+    {% for r in settings.rules %}
+    <tr>
+      <td>{{ r.name }}</td>
+      <td class="muted">
+        {% for k in ['source', 'category', 'key', 'name'] if r.match[k] %}{{ k }} = {{ r.match[k] }} · {% endfor %}
+        à partir de « {{ r.match.min_status.value }} »{% if r.for_minutes %} pendant {{ r.for_minutes|int }} min{% endif %}
+      </td>
+      <td class="muted">{% for s in r.steps %}
+        {% if s.after_minutes %}après {{ s.after_minutes|int }} min{% else %}immédiat{% endif %} :
+        {{ s.groups|join(', ') }} par {{ s.channels|join(', ') }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+
+<div class="card">
+  <h2>Derniers envois</h2>
+  {% if logs %}
+  <table>
+    <tr><th>Date</th><th>Canal</th><th>Destinataire</th><th>Objet</th><th>Résultat</th></tr>
+    {% for l in logs %}
+    <tr>
+      <td class="muted">{{ l.at|paris('%d/%m %H:%M:%S') }}</td><td>{{ l.channel }}</td><td>{{ l.target }}</td>
+      <td>{{ l.subject }}</td>
+      <td>{% if l.ok %}<span class="pill p-ok">OK</span>{% else %}<span class="pill p-critical">Échec</span>{% endif %}
+        {% if l.error %}<div class="muted">{{ l.error }}</div>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">Aucun envoi.</p>{% endif %}
+</div>
+{% endblock %}

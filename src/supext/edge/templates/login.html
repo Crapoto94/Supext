@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Supext – Paramètres{% endblock %}
+{% block content %}
+<div class="card" style="max-width:420px;margin:40px auto">
+  <h2>Accès aux paramètres</h2>
+  {% if not configured %}
+    <p class="muted">Le module Paramètres n'est pas activé : aucun mot de passe n'est défini
+      (<code>admin_password_hash</code> dans la configuration de l'Edge).</p>
+  {% else %}
+    {% if err %}<div class="banner p-critical">{{ err }}</div>{% endif %}
+    <form method="post" action="/parametres/login" class="inline">
+      <input type="password" name="password" placeholder="Mot de passe" autofocus required autocomplete="current-password">
+      <button class="primary" type="submit">Entrer</button>
+    </form>
+  {% endif %}
+</div>
+{% endblock %}

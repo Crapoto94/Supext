@@ -1,0 +1,80 @@
+from __future__ import annotations
+
+import asyncio
+from datetime import timedelta
+
+from supext.common.models import Status, utcnow
+from supext.core.connectors import build_connector
+from supext.core.connectors.base import Connector
+from supext.core.runner import CoreRunner
+
+
+def runner(connectors: list[dict]) -> CoreRunner:
+    return CoreRunner({"core_id": "c", "edge": {"url": "http://x", "token": "t"}, "connectors": connectors})
+
+
+def test_connecteur_en_echec_garde_dernier_etat():
+    r = runner([{"id": "demo", "type": "demo", "failure_rate": 0}])
+    conn = r.connectors[0]
+    asyncio.run(r.collect_once(conn))
+    n = len(r.latest)
+    assert r.latest[("supext", "connector:demo")].status == Status.OK
+
+    async def boom():
+        raise RuntimeError("API indisponible")
+    conn.collect = boom  # type: ignore[method-assign]
+    asyncio.run(r.collect_once(conn))
+
+    assert len(r.latest) == n  # les états de sauvegarde précédents sont conservés
+    health = r.latest[("supext", "connector:demo")]
+    assert health.status == Status.WARNING and "API indisponible" in health.message
+
+
+def test_veeam_mapping():
+    v = build_connector({"id": "veeam", "type": "veeam", "url": "https://v", "username": "u", "password": "p"})
+    recent = (utcnow() - timedelta(hours=2)).isoformat()
+    old = (utcnow() - timedelta(hours=50)).isoformat()
+    assert v._job_result({"id": "1", "name": "AD", "lastResult": "Success", "lastRun": recent}).status == Status.OK
+    assert v._job_result({"id": "2", "name": "F", "lastResult": "Failed", "lastRun": recent}).status == Status.CRITICAL
+    assert v._job_result({"id": "3", "name": "W", "lastResult": "Warning", "lastRun": recent}).status == Status.WARNING
+    stale = v._job_result({"id": "4", "name": "Old", "lastResult": "Success", "lastRun": old})
+    assert stale.status == Status.CRITICAL and "50 h" in stale.message
+    assert v._job_result({"id": "5", "name": "Off", "status": "Disabled", "lastResult": "Failed"}) is None
+
+
+def test_registre_connecteurs():
+    assert isinstance(build_connector({"id": "d", "type": "demo"}), Connector)
+
+
+def test_sante_mapping_des_feux():
+    from datetime import datetime, timezone
+    c = build_connector({"id": "sante", "type": "sante", "url": "https://x", "api_key": "k",
+                         "categories": {"internet": "Réseau"}})
+    now = datetime(2026, 12, 7, 17, 0, tzinfo=timezone.utc)
+    payload = {"feu_global": "rouge", "indicateurs": [
+        {"id": "reseau", "libelle": "Réseau (switchs)", "source": "dsihub", "feu": "vert",
+         "resume": "197/197 switchs en ligne", "donnees_du": "2026-12-07T16:59:00Z",
+         "details": {"switchs_total": 197}},
+        {"id": "internet", "libelle": "Accès Internet", "feu": "orange", "resume": "1 sonde dégradée",
+         "donnees_du": "2026-12-07T16:58:00Z"},
+        {"id": "pare_feu", "libelle": "Pare-feu", "feu": "rouge", "donnees_du": "2026-12-07T16:59:30Z"},
+        {"id": "lan", "libelle": "LAN", "feu": "vert", "resume": "4/4", "donnees_du": "2026-12-07T15:00:00Z"},
+        {"id": "x", "libelle": "Bizarre", "feu": "violet"},
+    ]}
+    r = {x.key: x for x in c.parse(payload, now)}
+    assert r["indicateur:reseau"].status == Status.OK
+    assert r["indicateur:reseau"].category == "Réseau (switchs)"
+    assert r["indicateur:reseau"].details == {"feu": "vert", "outil": "dsihub", "switchs_total": 197,
+                                              "_compteur": {"ok": 0, "total": 197, "unite": "switchs"}}
+    assert r["indicateur:internet"].status == Status.WARNING and r["indicateur:internet"].category == "Réseau"
+    assert r["indicateur:pare_feu"].status == Status.CRITICAL
+    lan = r["indicateur:lan"]
+    assert lan.status == Status.UNKNOWN and "120 min" in lan.message  # données trop anciennes
+    assert r["indicateur:x"].status == Status.UNKNOWN
+
+
+def test_sante_compteur_sondes():
+    from supext.core.connectors.sante import _compteur
+    assert _compteur({"switchs_total": 197, "switchs_en_ligne": 195}) == {"ok": 195, "total": 197, "unite": "switchs"}
+    assert _compteur({"sondes_total": 4, "sondes_en_panne": 1, "sondes_degradees": 1, "sondes_sans_mesure": 0})         == {"ok": 2, "total": 4, "unite": "sondes"}
+    assert _compteur({"autre": 1}) is None

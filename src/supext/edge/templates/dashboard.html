@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block head %}<meta http-equiv="refresh" content="30">{% endblock %}
+{% block title %}Supext – État du SI{% endblock %}
+{% block status %}<span class="pill p-{{ summary.status }}">{{ status_fr[summary.status] }}</span>{% endblock %}
+{% block meta %}Mis à jour le {{ now|paris }} (heure de Paris) · actualisation toutes les 30 s · {{ user }}{% endblock %}
+
+{% macro render_value(v) -%}
+  {%- if v is mapping -%}
+    {%- for k, x in v.items() if x is not none %}{{ k }} : {{ x }}{% if not loop.last %} · {% endif %}{% endfor -%}
+  {%- elif v is sameas true %}oui{% elif v is sameas false %}non
+  {%- else %}{{ v }}{% endif -%}
+{%- endmacro %}
+
+{# Affiche les détails d'un contrôle ; les listes d'objets (switchs, sites, sondes...) se déroulent. #}
+{% macro render_details(d) %}
+  {% set lists = [] %}
+  <dl class="kv">
+  {% for k, v in d.items() if not k.startswith('_') and v is not none %}
+    {% if v is iterable and v is not string and v is not mapping %}
+      {% if v and v[0] is mapping %}{% set _ = lists.append((k, v)) %}
+      {% else %}<dt>{{ k }}</dt><dd>{{ v|join(', ') if v else 'aucun' }}</dd>{% endif %}
+    {% else %}<dt>{{ k }}</dt><dd>{{ render_value(v) }}</dd>{% endif %}
+  {% endfor %}
+  </dl>
+  {% for k, items in lists %}
+    {% set cols = items[0].keys()|list %}
+    <details class="sub">
+      <summary>{{ k }} ({{ items|length }})</summary>
+      <table>
+        <tr>{% for c in cols %}<th>{{ c }}</th>{% endfor %}</tr>
+        {% for it in items %}
+        <tr>{% for c in cols %}<td>{{ render_value(it.get(c)) }}</td>{% endfor %}</tr>
+        {% endfor %}
+      </table>
+    </details>
+  {% endfor %}
+{% endmacro %}
+
+{% block content %}
+{% for core in summary.cores %}
+  {% if core.age_s > heartbeat_timeout %}
+  <div class="banner p-critical">
+    Plus de nouvelles du Core « {{ core.core_id }} » depuis {{ core.age }} : les états affichés sont le dernier état connu.
+  </div>
+  {% endif %}
+{% else %}
+  <div class="banner p-unknown">Aucun Core n'a encore envoyé de données.</div>
+{% endfor %}
+
+<div class="tiles">
+{% for c in summary.categories %}
+  <a class="tile s-{{ c.status }}" href="#cat-{{ loop.index }}">
+    <h3>{{ c.category }}</h3>
+    <span class="pill p-{{ c.status }}">{{ status_fr[c.status] }}</span>
+    {% for unite, agg in c.compteurs.items() %}
+      <div class="big">{{ agg.ok }}/{{ agg.total }}</div>
+      <div class="counts">{{ unite }} OK{% if agg.total - agg.ok %} · {{ agg.total - agg.ok }} en défaut{% endif %}</div>
+    {% else %}
+      <div class="counts">
+        {{ c.total }} contrôle(s)
+        {% if c.counts.critical %}· {{ c.counts.critical }} critique(s){% endif %}
+        {% if c.counts.warning %}· {{ c.counts.warning }} avert.{% endif %}
+        {% if c.counts.unknown %}· {{ c.counts.unknown }} inconnu(s){% endif %}
+      </div>
+    {% endfor %}
+  </a>
+{% endfor %}
+</div>
+
+<h2>Problèmes en cours ({{ problems|length }})</h2>
+{% if problems %}
+<table>
+  <tr><th>État</th><th>Contrôle</th><th>Message</th><th>Depuis</th><th>Vu il y a</th><th>Acquittement</th></tr>
+  {% for p in problems %}
+  <tr>
+    <td><span class="pill p-{{ p.status }}">{{ status_fr[p.status] }}</span></td>
+    <td>{{ p.name }}<div class="muted">{{ p.category }} · {{ p.source }}</div></td>
+    <td>{{ p.message }}</td>
+    <td class="muted">{{ p.since }}<br>{{ p.since_dt|paris('%d/%m %H:%M') }}</td>
+    <td class="muted">{{ p.age }}</td>
+    <td>
+      {% if p.ack_by %}
+        <span class="muted">Pris en charge par {{ p.ack_by }}{% if p.ack_comment %} : {{ p.ack_comment }}{% endif %}</span>
+      {% else %}
+        <form class="inline" method="post" action="/ui/ack">
+          <input type="hidden" name="source" value="{{ p.source }}">
+          <input type="hidden" name="key" value="{{ p.key }}">
+          <input name="comment" placeholder="Commentaire" style="width:140px">
+          <button type="submit">Je m'en occupe</button>
+        </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">Aucun problème.</p>
+{% endif %}
+
+<h2>Détail par domaine</h2>
+{% for cat, items in by_cat.items() %}
+<details id="cat-{{ loop.index }}" {% if items|selectattr('status', 'ne', 'ok')|list %}open{% endif %}>
+  <summary>{{ cat }} ({{ items|length }})</summary>
+  <table>
+    <tr><th>État</th><th>Contrôle</th><th>Message et détails</th><th>Mesuré</th></tr>
+    {% for i in items %}
+    <tr>
+      <td><span class="pill p-{{ i.status }}">{{ status_fr[i.status] }}</span></td>
+      <td>{{ i.name }}<div class="muted">{{ i.source }}</div></td>
+      <td>{{ i.message }}{% if i.details %}{{ render_details(i.details) }}{% endif %}</td>
+      <td class="muted">{{ i.measured_dt|paris('%H:%M:%S') }}<br>il y a {{ i.age }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</details>
+{% endfor %}
+{% endblock %}

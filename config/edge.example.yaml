@@ -1,0 +1,82 @@
+# Supext Edge : serveur web EXTERNE (hors SI).
+# Copier en config/edge.yaml. Les secrets passent par variables d'environnement : ${NOM}.
+
+database: sqlite:///data/supext.db
+public_url: https://supext.example.fr
+
+# Un jeton par Core autorisé à envoyer des données (core_id -> jeton).
+ingest_tokens:
+  mairie-core: ${SUPEXT_INGEST_TOKEN}
+
+heartbeat_timeout: 300      # secondes de silence du Core avant alerte critique
+evaluate_interval: 30
+purge_after_days: 30
+
+# Comptes de l'interface (python -m supext.edge hash-password). Vide = pas d'authentification : dev uniquement.
+ui_users: {}
+#  astreinte: "pbkdf2_sha256$600000$..."
+
+# Module Paramètres (menu ⚙) : mot de passe haché (python -m supext.edge hash-password). Absent = module fermé.
+# admin_password_hash: "pbkdf2_sha256$600000$..."
+secret_key: ${SUPEXT_SECRET_KEY:-}
+
+notifiers:
+  # SMTP EXTERNE au SI (ex. relais Microsoft 365, Brevo, OVH) : le serveur interne peut être en panne.
+  # email:
+  #   host: smtp.office365.com
+  #   port: 587
+  #   starttls: true
+  #   username: ${SMTP_USER}
+  #   password: ${SMTP_PASSWORD}
+  #   sender: supext@example.fr
+  sms:
+    provider: console          # frizbi | ovh | http | console
+    # provider: frizbi         # fournisseur utilisé par APM
+    # api_url: https://apiv2.lesmsagile.net
+    # login: ${FRIZBI_LOGIN}
+    # password: ${FRIZBI_PASSWORD}
+    # sender: VILLE IVRY
+    # provider: ovh
+    # application_key: ${OVH_AK}
+    # application_secret: ${OVH_AS}
+    # consumer_key: ${OVH_CK}
+    # service_name: sms-xx12345-1
+    # sender: VILLE
+
+contacts:
+  - id: astreinte-dsi
+    name: Téléphone d'astreinte DSI
+    email: astreinte-dsi@example.fr
+    phone: "+33600000000"
+  - id: dsi
+    name: Directeur des SI
+    email: dsi@example.fr
+    phone: "+33600000001"
+
+groups:
+  astreinte:
+    members: [astreinte-dsi]
+    # teams_webhook: ${TEAMS_WEBHOOK_SUPERVISION}
+  direction:
+    members: [dsi]
+
+rules:
+  # Perte de liaison avec le Core : incident potentiellement majeur.
+  - name: Core injoignable
+    match: { source: supext, key: "core:*", min_status: critical }
+    steps:
+      - { after_minutes: 0,  groups: [astreinte], channels: [sms, email, teams] }
+      - { after_minutes: 30, groups: [direction], channels: [sms] }
+
+  - name: Sauvegardes en échec
+    match: { category: Sauvegardes, min_status: critical }
+    steps:
+      - { after_minutes: 0,   groups: [astreinte], channels: [email, teams] }
+      - { after_minutes: 240, groups: [direction], channels: [email] }
+
+  - name: Incident critique
+    match: { min_status: critical }
+    for_minutes: 5              # évite d'alerter sur une coupure de quelques secondes
+    steps:
+      - { after_minutes: 0,  groups: [astreinte], channels: [email, teams] }
+      - { after_minutes: 15, groups: [astreinte], channels: [sms] }

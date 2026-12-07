@@ -1,0 +1,121 @@
+"""Configuration de l'Edge, validée au démarrage (une erreur de règle doit se voir tout de suite)."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field, model_validator
+
+from supext.common.config import load_yaml
+from supext.common.models import Status
+
+Channel = Literal["email", "sms", "teams"]
+
+
+class Contact(BaseModel):
+    id: str
+    name: str
+    email: str | None = None
+    phone: str | None = None  # format international : +33612345678
+
+
+class Group(BaseModel):
+    members: list[str] = Field(default_factory=list)
+    teams_webhook: str | None = None  # URL d'un flux Teams « Workflows »
+
+
+class Match(BaseModel):
+    """Filtre de contrôles. Les motifs acceptent les jokers * et ?."""
+
+    source: str | None = None
+    category: str | None = None
+    key: str | None = None
+    name: str | None = None
+    min_status: Status = Status.CRITICAL
+
+
+class Step(BaseModel):
+    after_minutes: float = 0  # délai depuis l'ouverture de l'alerte
+    groups: list[str]
+    channels: list[Channel]
+
+
+class Rule(BaseModel):
+    name: str
+    match: Match = Field(default_factory=Match)
+    for_minutes: float = 0  # l'état doit durer au moins ce temps avant d'alerter (anti-faux positifs)
+    steps: list[Step]
+    notify_recovery: bool = True
+
+
+class EmailSettings(BaseModel):
+    host: str
+    port: int = 587
+    starttls: bool = True
+    ssl: bool = False
+    username: str | None = None
+    password: str | None = None
+    sender: str
+
+
+class SmsSettings(BaseModel):
+    provider: Literal["frizbi", "ovh", "http", "console"] = "console"
+    # Frizbi (lesmsagile.net), le fournisseur utilisé par APM
+    api_url: str = "https://apiv2.lesmsagile.net"
+    login: str | None = None
+    password: str | None = None
+    tpoa: bool = True  # émetteur personnalisé (sender)
+    # OVH
+    endpoint: str = "https://eu.api.ovh.com/1.0"
+    application_key: str | None = None
+    application_secret: str | None = None
+    consumer_key: str | None = None
+    service_name: str | None = None
+    sender: str | None = None
+    # Fournisseur HTTP générique : POST JSON {"to": ..., "message": ...}
+    url: str | None = None
+    headers: dict[str, str] = Field(default_factory=dict)
+
+
+class NotifierSettings(BaseModel):
+    email: EmailSettings | None = None
+    sms: SmsSettings = Field(default_factory=SmsSettings)
+
+
+class EdgeSettings(BaseModel):
+    database: str = "sqlite:///data/supext.db"
+    public_url: str = "http://localhost:8000"
+    ingest_tokens: dict[str, str]  # core_id -> jeton
+    heartbeat_timeout: float = 300  # secondes sans nouvelles d'un Core avant alerte
+    evaluate_interval: float = 30
+    purge_after_days: float = 30  # contrôles plus remontés depuis ce délai : supprimés
+    ui_users: dict[str, str] = Field(default_factory=dict)  # vide = pas d'authentification (dev uniquement)
+    # Module Paramètres : mot de passe haché (python -m supext.edge hash-password). Vide = module fermé.
+    admin_password_hash: str | None = None
+    secret_key: str | None = None  # signe le cookie de session ; aléatoire à chaque démarrage si vide
+    notifiers: NotifierSettings = Field(default_factory=NotifierSettings)
+    contacts: list[Contact] = Field(default_factory=list)
+    groups: dict[str, Group] = Field(default_factory=dict)
+    rules: list[Rule] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check_references(self) -> "EdgeSettings":
+        contact_ids = {c.id for c in self.contacts}
+        for gname, group in self.groups.items():
+            for m in group.members:
+                if m not in contact_ids:
+                    raise ValueError(f"Groupe {gname!r} : contact inconnu {m!r}")
+        for rule in self.rules:
+            for step in rule.steps:
+                for g in step.groups:
+                    if g not in self.groups:
+                        raise ValueError(f"Règle {rule.name!r} : groupe inconnu {g!r}")
+        return self
+
+    def contact(self, contact_id: str) -> Contact:
+        return next(c for c in self.contacts if c.id == contact_id)
+
+
+def load_settings(path: str) -> EdgeSettings:
+    data: dict[str, Any] = load_yaml(path)
+    return EdgeSettings.model_validate(data)
