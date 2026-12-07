@@ -96,6 +96,36 @@ class NotificationLog(Base):
     error: Mapped[str | None] = mapped_column(Text)
 
 
+class AlertContact(Base):
+    """Personne à prévenir, gérée depuis le menu Paramètres."""
+
+    __tablename__ = "alert_contact"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    phone: Mapped[str] = mapped_column(String(40))
+
+
+class AlertRule(Base):
+    """Règle d'envoi SMS gérée depuis le menu Paramètres.
+
+    checks : liste de « source/clé » surveillés (ignorée si all_checks) ;
+    contact_ids : liste d'identifiants AlertContact.
+    """
+
+    __tablename__ = "alert_rule"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    all_checks: Mapped[bool] = mapped_column(Boolean, default=False)
+    checks: Mapped[list[str]] = mapped_column(JSON, default=list)
+    contact_ids: Mapped[list[int]] = mapped_column(JSON, default=list)
+    min_status: Mapped[str] = mapped_column(String(20), default="unknown")
+    for_minutes: Mapped[float] = mapped_column(Float, default=0)
+    notify_recovery: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
 def make_engine(url: str) -> Engine:
     if url.startswith("sqlite:///") and not url.startswith("sqlite:///:memory:"):
         Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)

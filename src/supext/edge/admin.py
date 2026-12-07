@@ -12,8 +12,11 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
 
 from .auth import current_user, ADMIN_COOKIE, ADMIN_SESSION_SECONDS, admin_cookie_valid, make_admin_cookie, verify_password
-from .db import NotificationLog, naive_utc
-from .rules import Notification
+from collections import defaultdict
+
+from .db import AlertContact, AlertRule, CheckState, NotificationLog, naive_utc
+from .rules import STATUS_FR, Notification
+from .ui_rules import SEUILS, normalize_phone
 
 # L'accès au tableau de bord (ui_users) s'applique aussi ici, en plus du mot de passe Paramètres.
 router = APIRouter(dependencies=[Depends(current_user)])
@@ -30,8 +33,9 @@ def _is_admin(request: Request) -> bool:
     return admin_cookie_valid(_secret(request), request.cookies.get(ADMIN_COOKIE), time.time())
 
 
-def _back(msg: str, ok: bool = True) -> RedirectResponse:
-    return RedirectResponse(f"/parametres?{'ok' if ok else 'err'}={quote(msg)}", status_code=303)
+def _back(msg: str, ok: bool = True, anchor: str = "") -> RedirectResponse:
+    url = f"/parametres?{'ok' if ok else 'err'}={quote(msg)}" + (f"#{anchor}" if anchor else "")
+    return RedirectResponse(url, status_code=303)
 
 
 @router.get("/parametres", response_class=HTMLResponse)
@@ -43,10 +47,15 @@ def parametres(request: Request, ok: str | None = None, err: str | None = None):
             "err": err, "configured": bool(settings.admin_password_hash)})
     with request.app.state.sessions() as session:
         logs = list(session.scalars(select(NotificationLog).order_by(NotificationLog.at.desc()).limit(20)))
+        contacts = list(session.scalars(select(AlertContact).order_by(AlertContact.name)))
+        rules = list(session.scalars(select(AlertRule).order_by(AlertRule.name)))
+        names = {f"{c.source}/{c.key}": c.name for c in session.scalars(select(CheckState))}
     sms = settings.notifiers.sms
     return templates.TemplateResponse(request, "parametres.html", {
         "ok": ok, "err": err, "settings": settings, "sms": sms, "logs": logs,
         "email_configured": settings.notifiers.email is not None,
+        "contacts": contacts, "contacts_by_id": {c.id: c for c in contacts}, "rules": rules,
+        "check_names": names, "seuils": SEUILS,
     })
 
 
@@ -97,3 +106,160 @@ async def sms_test_send(request: Request, mobile: str = Form(...),
     if d.ok:
         return _back(f"SMS envoyé à {mobile}" + (f" ({d.error})" if d.error else ""))
     return _back(f"Échec de l'envoi à {mobile} : {d.error}", ok=False)
+
+
+# ---------------------------------------------------------------------------
+# Personnes à prévenir
+# ---------------------------------------------------------------------------
+
+def _refuse(request: Request) -> RedirectResponse | None:
+    return None if _is_admin(request) else RedirectResponse("/parametres", status_code=303)
+
+
+@router.post("/parametres/personnes")
+def contact_add(request: Request, name: str = Form(...), phone: str = Form(...)) -> RedirectResponse:
+    if r := _refuse(request):
+        return r
+    try:
+        phone = normalize_phone(phone)
+    except ValueError as e:
+        return _back(str(e), ok=False, anchor="personnes")
+    with request.app.state.sessions() as session, session.begin():
+        session.add(AlertContact(name=name.strip(), phone=phone))
+    return _back(f"{name.strip()} ajouté(e)", anchor="personnes")
+
+
+@router.post("/parametres/personnes/{cid}/modifier")
+def contact_edit(request: Request, cid: int, name: str = Form(...), phone: str = Form(...)) -> RedirectResponse:
+    if r := _refuse(request):
+        return r
+    try:
+        phone = normalize_phone(phone)
+    except ValueError as e:
+        return _back(str(e), ok=False, anchor="personnes")
+    with request.app.state.sessions() as session, session.begin():
+        c = session.get(AlertContact, cid)
+        if c:
+            c.name, c.phone = name.strip(), phone
+    return _back(f"{name.strip()} modifié(e)", anchor="personnes")
+
+
+@router.post("/parametres/personnes/{cid}/supprimer")
+def contact_delete(request: Request, cid: int) -> RedirectResponse:
+    if r := _refuse(request):
+        return r
+    with request.app.state.sessions() as session, session.begin():
+        c = session.get(AlertContact, cid)
+        if c:
+            for rule in session.scalars(select(AlertRule)):
+                if cid in (rule.contact_ids or []):
+                    rule.contact_ids = [i for i in rule.contact_ids if i != cid]
+            session.delete(c)
+    return _back("Personne supprimée", anchor="personnes")
+
+
+# ---------------------------------------------------------------------------
+# Règles d'envoi SMS
+# ---------------------------------------------------------------------------
+
+@router.get("/parametres/regles/{rid}", response_class=HTMLResponse)
+def rule_form(request: Request, rid: str):  # type: ignore[no-untyped-def]
+    from .app import templates
+    if r := _refuse(request):
+        return r
+    with request.app.state.sessions() as session:
+        rule = session.get(AlertRule, int(rid)) if rid.isdigit() else None
+        if rule is None:
+            rule = AlertRule(name="", active=True, all_checks=False, checks=[], contact_ids=[],
+                             min_status="unknown", for_minutes=0, notify_recovery=True)
+        contacts = list(session.scalars(select(AlertContact).order_by(AlertContact.name)))
+        by_cat: dict[str, list[CheckState]] = defaultdict(list)
+        for c in session.scalars(select(CheckState).order_by(CheckState.category, CheckState.name)):
+            by_cat[c.category].append(c)
+    return templates.TemplateResponse(request, "regle.html", {
+        "rule": rule, "contacts": contacts, "by_cat": dict(sorted(by_cat.items())),
+        "seuils": SEUILS, "status_fr": STATUS_FR,
+    })
+
+
+@router.post("/parametres/regles/enregistrer")
+def rule_save(request: Request, rid: str = Form(""), name: str = Form(...), active: bool = Form(False),
+              all_checks: bool = Form(False), checks: list[str] = Form(default=[]),
+              contacts: list[int] = Form(default=[]), min_status: str = Form("unknown"),
+              for_minutes: float = Form(0), notify_recovery: bool = Form(False)) -> RedirectResponse:
+    if r := _refuse(request):
+        return r
+    if min_status not in SEUILS:
+        return _back("Seuil inconnu", ok=False, anchor="regles")
+    if not all_checks and not checks:
+        return _back("Cochez au moins un indicateur, ou « Tous les indicateurs »", ok=False, anchor="regles")
+    with request.app.state.sessions() as session, session.begin():
+        rule = session.get(AlertRule, int(rid)) if rid.isdigit() else None
+        if rule is None:
+            rule = AlertRule()
+            session.add(rule)
+        rule.name = name.strip() or "Règle sans nom"
+        rule.active = active
+        rule.all_checks = all_checks
+        rule.checks = [] if all_checks else checks
+        rule.contact_ids = contacts
+        rule.min_status = min_status
+        rule.for_minutes = max(0.0, for_minutes)
+        rule.notify_recovery = notify_recovery
+    return _back(f"Règle « {name.strip()} » enregistrée", anchor="regles")
+
+
+@router.post("/parametres/regles/{rid}/activer")
+def rule_toggle(request: Request, rid: int) -> RedirectResponse:
+    if r := _refuse(request):
+        return r
+    with request.app.state.sessions() as session, session.begin():
+        rule = session.get(AlertRule, rid)
+        if rule:
+            rule.active = not rule.active
+            msg = f"Règle « {rule.name} » {'activée' if rule.active else 'désactivée'}"
+    return _back(msg if rule else "Règle introuvable", anchor="regles")
+
+
+@router.post("/parametres/regles/{rid}/supprimer")
+def rule_delete(request: Request, rid: int) -> RedirectResponse:
+    if r := _refuse(request):
+        return r
+    with request.app.state.sessions() as session, session.begin():
+        rule = session.get(AlertRule, rid)
+        if rule:
+            session.delete(rule)
+    return _back("Règle supprimée", anchor="regles")
+
+
+@router.post("/parametres/regles/{rid}/tester")
+async def rule_test(request: Request, rid: int) -> RedirectResponse:
+    """Envoie tout de suite un SMS de test aux destinataires de la règle, avec l'état actuel."""
+    if r := _refuse(request):
+        return r
+    with request.app.state.sessions() as session:
+        rule = session.get(AlertRule, rid)
+        if rule is None:
+            return _back("Règle introuvable", ok=False, anchor="regles")
+        phones = [c.phone for c in session.scalars(select(AlertContact)) if c.id in (rule.contact_ids or [])]
+        states = list(session.scalars(select(CheckState)))
+        watched = states if rule.all_checks else [s for s in states if f"{s.source}/{s.key}" in (rule.checks or [])]
+        from supext.common.models import Status
+        seuil = Status(rule.min_status).severity
+        hors = [s for s in watched if Status(s.status).severity >= seuil]
+        name = rule.name
+    if not phones:
+        return _back(f"La règle « {name} » n'a aucun destinataire", ok=False, anchor="regles")
+    etat = ("tout est OK" if not hors else
+            f"{len(hors)} indicateur(s) hors seuil : " + ", ".join(f"{s.name} ({STATUS_FR[s.status]})" for s in hors))
+    body = f"Supext TEST de la règle « {name} » ({len(watched)} indicateur(s) suivi(s)) : {etat}"[:300]
+    n = Notification(channel="sms", targets=phones, subject=f"Test de la règle {name}", body=body, severity="ok")
+    deliveries = await request.app.state.dispatcher.send(n)
+    with request.app.state.sessions() as session, session.begin():
+        for d in deliveries:
+            session.add(NotificationLog(alert_id=None, at=naive_utc(), channel="sms", target=d.target,
+                                        subject=f"Test de la règle « {name} »", ok=d.ok, error=d.error))
+    ko = [d for d in deliveries if not d.ok]
+    if ko:
+        return _back(f"Échec du test : {ko[0].error}", ok=False, anchor="regles")
+    return _back(f"SMS de test envoyé à {len(deliveries)} personne(s)", anchor="regles")

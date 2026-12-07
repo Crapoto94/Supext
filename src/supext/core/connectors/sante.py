@@ -98,6 +98,12 @@ def _compteur(d: dict[str, Any]) -> dict[str, Any] | None:
             total = int(d["sondes_total"])
             ko = sum(int(d.get(k, 0) or 0) for k in ("sondes_en_panne", "sondes_degradees", "sondes_sans_mesure"))
             return {"ok": max(total - ko, 0), "total": total, "unite": "sondes"}
+        if "applications_total" in d:
+            apps = d.get("applications") or []
+            ok = sum(1 for a in apps if a.get("feu") == "vert") if apps else int(d.get("en_ligne", 0))
+            return {"ok": ok, "total": int(d["applications_total"]), "unite": "applications"}
+        if "apis_total" in d:
+            return {"ok": int(d.get("disponibles", 0)), "total": int(d["apis_total"]), "unite": "API"}
     except (TypeError, ValueError):
         return None
     return None

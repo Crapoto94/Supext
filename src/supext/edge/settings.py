@@ -31,6 +31,7 @@ class Match(BaseModel):
     category: str | None = None
     key: str | None = None
     name: str | None = None
+    checks: list[str] | None = None  # liste exacte de « source/clé » (règles créées dans l'interface)
     min_status: Status = Status.CRITICAL
 
 

@@ -59,6 +59,23 @@ def test_dashboard_s_affiche(client):
     assert "Sauvegarde AD" in html and "CRITIQUE" in html
 
 
+def test_dashboard_listes_detaillees(client):
+    """Listes du backend santé : anomalies en tête, regroupement par groupe, dates en heure de Paris."""
+    apis = [{"nom": "Zeta", "groupe": "Applications vibecodées", "feu": "vert", "etat": "ok",
+             "derniere_mesure": "2026-07-01T10:00:00Z"},
+            {"nom": "Alpha", "groupe": "Applications vibecodées", "feu": "rouge", "etat": "injoignable"},
+            {"nom": "APM", "groupe": "API externes du hub", "feu": "vert", "etat": "ok"}]
+    p = IngestPayload(core_id="core-test", results=[
+        CheckResult(source="sante", key="indicateur:api", name="API du DSIHUB", category="API",
+                    status=Status.CRITICAL, message="2/3", details={"apis_total": 3, "apis": apis})])
+    client.post("/api/v1/ingest", json=p.model_dump(mode="json"), headers=AUTH)
+    html = client.get("/").text
+    assert "Applications vibecodées (2)" in html and "API externes du hub (1)" in html
+    assert "dont 1 en anomalie" in html
+    assert html.index("Alpha") < html.index("Zeta")          # anomalie en tête
+    assert "01/07 12:00:00" in html                            # 10:00 UTC = 12:00 à Paris (été)
+
+
 # -- Règles et escalade --------------------------------------------------------
 
 def cycle(app, minutes_later: float = 0) -> None:
@@ -247,3 +264,125 @@ def test_version_affichee(client):
     assert client.get("/healthz").json()["version"].startswith(__version__)
     html = client.get("/").text
     assert f"v{__version__}" in html
+
+
+# -- Personnes et règles gérées dans l'interface ----------------------------------
+
+def _admin_client(dispatcher):
+    from fastapi.testclient import TestClient
+
+    from supext.edge.app import create_app
+    from supext.edge.auth import hash_password
+    app = create_app(make_settings(rules=[], admin_password_hash=hash_password("x")),
+                     dispatcher=dispatcher, run_loop=False)
+    c = TestClient(app)
+    c.__enter__()
+    c.post("/parametres/login", data={"password": "x"})
+    return app, c
+
+
+def _ingest_indicateurs(c, reseau: Status, internet: Status = Status.OK):
+    p = IngestPayload(core_id="core-test", results=[
+        CheckResult(source="sante", key="indicateur:reseau", name="Réseau (switchs)", category="Réseau",
+                    status=reseau, message="190/197 switchs en ligne"),
+        CheckResult(source="sante", key="indicateur:internet", name="Accès Internet", category="Internet",
+                    status=internet, message="3/3"),
+    ])
+    c.post("/api/v1/ingest", json=p.model_dump(mode="json"), headers=AUTH)
+
+
+def _contact_id(app, name):
+    from supext.edge.db import AlertContact
+    with app.state.sessions() as s:
+        return next(x.id for x in s.query(AlertContact) if x.name == name)
+
+
+def test_personne_ajout_et_numero_invalide(dispatcher):
+    app, c = _admin_client(dispatcher)
+    r = c.post("/parametres/personnes", data={"name": "Marc", "phone": "06 12 34 56 78"}, follow_redirects=False)
+    assert "ok=" in r.headers["location"]
+    r = c.post("/parametres/personnes", data={"name": "X", "phone": "abc"}, follow_redirects=False)
+    assert "err=" in r.headers["location"]
+    page = c.get("/parametres").text
+    assert "Marc" in page and "0612345678" in page
+
+
+def test_regle_sms_sur_indicateur_coche(dispatcher):
+    app, c = _admin_client(dispatcher)
+    c.post("/parametres/personnes", data={"name": "Marc", "phone": "0612345678"})
+    cid = _contact_id(app, "Marc")
+    _ingest_indicateurs(c, Status.OK)
+    c.post("/parametres/regles/enregistrer", data={
+        "name": "Réseau", "active": "true", "checks": ["sante/indicateur:reseau"],
+        "contacts": [str(cid)], "min_status": "unknown", "for_minutes": "0", "notify_recovery": "true"})
+    assert "Réseau" in c.get("/parametres").text
+
+    cycle(app)
+    assert dispatcher.sent == []  # tout est vert
+
+    _ingest_indicateurs(c, Status.OK, internet=Status.CRITICAL)  # indicateur non coché
+    cycle(app)
+    assert dispatcher.sent == []
+
+    _ingest_indicateurs(c, Status.WARNING)
+    cycle(app)
+    assert [(n.channel, n.targets) for n in dispatcher.sent] == [("sms", ["0612345678"])]
+    assert "Réseau (switchs)" in dispatcher.sent[0].body and dispatcher.sent[0].body.startswith("Supext")
+
+    dispatcher.sent.clear()
+    _ingest_indicateurs(c, Status.OK)
+    cycle(app)
+    assert len(dispatcher.sent) == 1 and "RÉTABLI" in dispatcher.sent[0].body
+
+
+def test_regle_inactive_et_globale(dispatcher):
+    from supext.edge.db import AlertRule
+    app, c = _admin_client(dispatcher)
+    c.post("/parametres/personnes", data={"name": "Marc", "phone": "0612345678"})
+    cid = _contact_id(app, "Marc")
+    c.post("/parametres/regles/enregistrer", data={
+        "name": "Globale", "all_checks": "true", "contacts": [str(cid)], "min_status": "critical"})  # inactive
+    _ingest_indicateurs(c, Status.OK, internet=Status.CRITICAL)
+    cycle(app)
+    assert dispatcher.sent == []
+
+    with app.state.sessions() as s:
+        rid = s.query(AlertRule).one().id
+    c.post(f"/parametres/regles/{rid}/activer")
+    cycle(app)
+    assert [(n.targets, "Accès Internet" in n.body) for n in dispatcher.sent] == [(["0612345678"], True)]
+
+
+def test_bouton_tester_regle(dispatcher):
+    from supext.edge.db import AlertRule
+    app, c = _admin_client(dispatcher)
+    c.post("/parametres/personnes", data={"name": "Marc", "phone": "0612345678"})
+    cid = _contact_id(app, "Marc")
+    _ingest_indicateurs(c, Status.CRITICAL)
+    c.post("/parametres/regles/enregistrer", data={
+        "name": "Réseau", "active": "true", "checks": ["sante/indicateur:reseau"],
+        "contacts": [str(cid)], "min_status": "unknown"})
+    with app.state.sessions() as s:
+        rid = s.query(AlertRule).one().id
+    r = c.post(f"/parametres/regles/{rid}/tester", follow_redirects=False)
+    assert "ok=" in r.headers["location"]
+    assert dispatcher.sent[0].targets == ["0612345678"]
+    assert "TEST" in dispatcher.sent[0].body and "Réseau (switchs) (CRITIQUE)" in dispatcher.sent[0].body
+
+    # Supprimer la personne la retire de la règle.
+    c.post(f"/parametres/personnes/{cid}/supprimer")
+    with app.state.sessions() as s:
+        assert s.query(AlertRule).one().contact_ids == []
+
+
+def test_regle_sans_indicateur_refusee(dispatcher):
+    app, c = _admin_client(dispatcher)
+    r = c.post("/parametres/regles/enregistrer", data={"name": "Vide", "active": "true"}, follow_redirects=False)
+    assert "err=" in r.headers["location"]
+
+
+def test_formulaire_regle_affiche_indicateurs(dispatcher):
+    app, c = _admin_client(dispatcher)
+    _ingest_indicateurs(c, Status.OK)
+    html = c.get("/parametres/regles/nouvelle").text
+    assert "Réseau (switchs)" in html and "Tous les indicateurs" in html

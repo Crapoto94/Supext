@@ -40,7 +40,84 @@
   </dl>
 </div>
 
-<div class="card">
+<div class="card" id="personnes">
+  <h2>Personnes à prévenir</h2>
+  {% if contacts %}
+  <table>
+    <tr><th>Nom</th><th>Téléphone</th><th></th></tr>
+    {% for c in contacts %}
+    <tr>
+      <td colspan="2">
+        <form method="post" action="/parametres/personnes/{{ c.id }}/modifier" class="inline">
+          <input name="name" value="{{ c.name }}" required style="width:220px">
+          <input name="phone" value="{{ c.phone }}" required style="width:150px">
+          <button type="submit">Enregistrer</button>
+        </form>
+      </td>
+      <td>
+        <form method="post" action="/parametres/personnes/{{ c.id }}/supprimer"
+              onsubmit="return confirm('Supprimer {{ c.name|e }} ? Elle sera retirée des règles.')">
+          <button type="submit">Supprimer</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p></p>
+  {% else %}<p class="muted">Aucune personne pour l'instant.</p>{% endif %}
+  <form method="post" action="/parametres/personnes" class="inline">
+    <input name="name" placeholder="Prénom Nom" required style="width:220px">
+    <input name="phone" placeholder="06 12 34 56 78" required style="width:150px">
+    <button class="primary" type="submit">Ajouter</button>
+  </form>
+</div>
+
+<div class="card" id="regles">
+  <h2>Règles d'envoi SMS</h2>
+  <p class="muted">Un SMS part aux personnes choisies quand un indicateur suivi passe sous le seuil,
+    puis un SMS de rétablissement quand il redevient vert.</p>
+  {% if rules %}
+  <table>
+    <tr><th>Règle</th><th>Indicateurs</th><th>Seuil</th><th>Personnes</th><th>État</th><th></th></tr>
+    {% for r in rules %}
+    <tr>
+      <td><a href="/parametres/regles/{{ r.id }}">{{ r.name }}</a></td>
+      <td class="muted">
+        {% if r.all_checks %}<strong>Tous les indicateurs</strong>
+        {% else %}{% for k in r.checks %}{{ check_names.get(k, k) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
+      </td>
+      <td class="muted">{{ seuils[r.min_status] }}{% if r.for_minutes %}<br>depuis {{ r.for_minutes|int }} min{% endif %}</td>
+      <td class="muted">
+        {% for i in r.contact_ids if i in contacts_by_id %}{{ contacts_by_id[i].name }}{% if not loop.last %}, {% endif %}
+        {% else %}<span class="pill p-warning">aucune</span>{% endfor %}
+      </td>
+      <td>
+        <form method="post" action="/parametres/regles/{{ r.id }}/activer">
+          <button type="submit" title="Cliquer pour {{ 'désactiver' if r.active else 'activer' }}">
+            <span class="pill {{ 'p-ok' if r.active else 'p-unknown' }}">{{ 'Active' if r.active else 'Inactive' }}</span>
+          </button>
+        </form>
+      </td>
+      <td>
+        <form method="post" action="/parametres/regles/{{ r.id }}/tester" class="inline"
+              onsubmit="return confirm('Envoyer un vrai SMS de test aux personnes de cette règle ?')">
+          <button type="submit">Tester</button>
+        </form>
+        <form method="post" action="/parametres/regles/{{ r.id }}/supprimer" class="inline" style="margin-top:4px"
+              onsubmit="return confirm('Supprimer la règle {{ r.name|e }} ?')">
+          <button type="submit">Supprimer</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p></p>
+  {% else %}<p class="muted">Aucune règle pour l'instant.</p>{% endif %}
+  <a href="/parametres/regles/nouvelle"><button class="primary" type="button">Nouvelle règle</button></a>
+</div>
+
+<details class="card">
+  <summary>Configuration du fichier edge.yaml (lecture seule)</summary>
   <h2>Contacts et groupes</h2>
   <table>
     <tr><th>Groupe</th><th>Membres</th><th>Teams</th></tr>
@@ -53,9 +130,6 @@
     </tr>
     {% endfor %}
   </table>
-</div>
-
-<div class="card">
   <h2>Règles d'alerte</h2>
   <table>
     <tr><th>Règle</th><th>Déclenchement</th><th>Étapes</th></tr>
@@ -72,7 +146,7 @@
     </tr>
     {% endfor %}
   </table>
-</div>
+</details>
 
 <div class="card">
   <h2>Derniers envois</h2>

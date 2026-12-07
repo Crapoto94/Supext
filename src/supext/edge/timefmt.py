@@ -14,5 +14,11 @@ def to_paris(dt: datetime) -> datetime:
     return dt.astimezone(PARIS)
 
 
-def paris(dt: datetime | None, fmt: str = "%d/%m/%Y %H:%M:%S") -> str:
+def paris(dt: datetime | str | None, fmt: str = "%d/%m/%Y %H:%M:%S") -> str:
+    """Accepte aussi une date ISO 8601 (« 2026-12-07T18:09:46.972Z ») telle que renvoyée par les API."""
+    if isinstance(dt, str):
+        try:
+            dt = datetime.fromisoformat(dt.replace("Z", "+00:00"))
+        except ValueError:
+            return dt
     return to_paris(dt).strftime(fmt) if dt else ""

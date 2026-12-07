@@ -78,3 +78,6 @@ def test_sante_compteur_sondes():
     assert _compteur({"switchs_total": 197, "switchs_en_ligne": 195}) == {"ok": 195, "total": 197, "unite": "switchs"}
     assert _compteur({"sondes_total": 4, "sondes_en_panne": 1, "sondes_degradees": 1, "sondes_sans_mesure": 0})         == {"ok": 2, "total": 4, "unite": "sondes"}
     assert _compteur({"autre": 1}) is None
+    apps = [{"nom": "A", "feu": "vert"}, {"nom": "B", "feu": "rouge"}]
+    assert _compteur({"applications_total": 2, "en_ligne": 2, "applications": apps})         == {"ok": 1, "total": 2, "unite": "applications"}
+    assert _compteur({"apis_total": 5, "disponibles": 4}) == {"ok": 4, "total": 5, "unite": "API"}

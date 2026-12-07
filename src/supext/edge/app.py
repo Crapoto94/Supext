@@ -27,11 +27,30 @@ from .notifiers import Dispatcher
 from .rules import STATUS_FR, evaluate
 from .settings import EdgeSettings
 from .timefmt import paris
+from .ui_rules import effective_settings
 
 log = logging.getLogger("supext.edge")
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 templates.env.filters["paris"] = paris
 templates.env.globals["version"] = build_info
+# Feux renvoyés par le backend santé -> classes d'état du tableau de bord.
+templates.env.globals["FEU_STATUS"] = {"vert": "ok", "orange": "warning", "jaune": "warning",
+                                       "rouge": "critical", "gris": "unknown"}
+templates.env.globals["FEU_ORDRE"] = {"rouge": 0, "orange": 1, "jaune": 1, "gris": 2, "vert": 3}
+templates.env.globals["ETATS"] = {
+    "up": "en ligne", "en_ligne": "en ligne", "ok": "OK", "joignable": "joignable", "down": "hors ligne",
+    "hors_ligne": "hors ligne", "derriere_sso": "derrière SSO", "sans_remontee": "sans remontée",
+    "en_maintenance": "en maintenance", "injoignable": "injoignable", "erreur_serveur": "erreur serveur",
+    "cle_refusee": "clé refusée", "reponse_inattendue": "réponse inattendue", "degrade": "dégradé",
+}
+# Libellés lisibles des champs de détail (les autres s'affichent tels quels, « _ » remplacés).
+templates.env.globals["LABELS"] = {
+    "feu": "Feu", "outil": "Outil", "source": "Source", "nom": "Nom", "alias": "Alias", "etat": "État",
+    "site_nom": "Site", "site_code": "Code site", "derniere_remontee": "Dernière remontée",
+    "derniere_mesure": "Dernière mesure", "temps_ms": "Temps (ms)", "groupe": "Groupe",
+    "switchs": "Switchs", "sites": "Sites", "applications": "Applications", "apis": "API",
+    "en_panne": "En panne", "degradees": "Dégradées", "seuils": "Seuils", "depuis": "Depuis",
+}
 
 
 class AckRequest(BaseModel):
@@ -49,7 +68,7 @@ def _evaluate_sync(app: FastAPI, now: datetime):  # type: ignore[no-untyped-def]
     with app.state.sessions() as session, session.begin():
         check_heartbeats(session, settings.heartbeat_timeout, now)
         purge_stale(session, settings.purge_after_days, now)
-        return evaluate(session, settings, now)
+        return evaluate(session, effective_settings(session, settings), now)
 
 
 async def run_cycle(app: FastAPI, now: datetime | None = None) -> None:

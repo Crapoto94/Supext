@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Supext – Règle d'envoi SMS{% endblock %}
+{% block content %}
+<p><a href="/parametres#regles">← Retour aux paramètres</a></p>
+<form method="post" action="/parametres/regles/enregistrer" class="card">
+  <h2>{{ 'Modifier la règle' if rule.id else 'Nouvelle règle' }}</h2>
+  <input type="hidden" name="rid" value="{{ rule.id or '' }}">
+
+  <dl class="kv" style="grid-template-columns: 190px 1fr; gap: 12px 16px; font-size: 14px; color: var(--text)">
+    <dt>Nom</dt>
+    <dd><input name="name" value="{{ rule.name }}" required placeholder="Ex. Réseau - astreinte" style="width:320px"></dd>
+
+    <dt>Règle active</dt>
+    <dd><label><input type="checkbox" name="active" value="true" {% if rule.active %}checked{% endif %}> envoyer les SMS</label></dd>
+
+    <dt>Déclencher quand</dt>
+    <dd>
+      <select name="min_status" style="padding:5px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--text)">
+        {% for value, label in seuils.items() %}
+        <option value="{{ value }}" {% if rule.min_status == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </dd>
+
+    <dt>Depuis au moins</dt>
+    <dd><input type="number" name="for_minutes" min="0" step="1" value="{{ (rule.for_minutes or 0)|int }}" style="width:80px"> minute(s)
+      <span class="muted">(0 = immédiat ; quelques minutes évitent les SMS sur une micro-coupure)</span></dd>
+
+    <dt>Retour à la normale</dt>
+    <dd><label><input type="checkbox" name="notify_recovery" value="true" {% if rule.notify_recovery %}checked{% endif %}>
+      envoyer un SMS quand l'indicateur redevient vert</label></dd>
+
+    <dt>Personnes à prévenir</dt>
+    <dd>
+      {% for c in contacts %}
+        <label style="display:block"><input type="checkbox" name="contacts" value="{{ c.id }}"
+          {% if c.id in (rule.contact_ids or []) %}checked{% endif %}> {{ c.name }} <span class="muted">{{ c.phone }}</span></label>
+      {% else %}
+        <span class="muted">Aucune personne : ajoutez-en d'abord dans <a href="/parametres#personnes">Personnes à prévenir</a>.</span>
+      {% endfor %}
+    </dd>
+
+    <dt>Indicateurs</dt>
+    <dd>
+      <label style="display:block;font-weight:600"><input type="checkbox" name="all_checks" value="true" id="all_checks"
+        {% if rule.all_checks %}checked{% endif %}> Tous les indicateurs (règle globale, y compris ceux ajoutés plus tard)</label>
+      <div id="liste" style="margin-top:8px">
+        {% for cat, items in by_cat.items() %}
+          <div style="margin:6px 0 2px;font-weight:600">{{ cat }}</div>
+          {% for c in items %}{% set k = c.source ~ '/' ~ c.key %}
+            <label style="display:block;margin-left:12px"><input type="checkbox" name="checks" value="{{ k }}"
+              {% if k in (rule.checks or []) %}checked{% endif %}> {{ c.name }}
+              <span class="pill p-{{ c.status }}">{{ status_fr[c.status] }}</span></label>
+          {% endfor %}
+        {% else %}
+          <span class="muted">Aucun indicateur reçu pour l'instant.</span>
+        {% endfor %}
+      </div>
+    </dd>
+  </dl>
+  <p></p>
+  <button class="primary" type="submit">Enregistrer</button>
+</form>
+<script>
+  // La liste détaillée est inutile quand la règle couvre tous les indicateurs.
+  const all = document.getElementById('all_checks'), liste = document.getElementById('liste');
+  const maj = () => { liste.style.opacity = all.checked ? .4 : 1;
+    liste.querySelectorAll('input').forEach(i => i.disabled = all.checked); };
+  all.addEventListener('change', maj); maj();
+</script>
+{% endblock %}

@@ -11,29 +11,53 @@
   {%- else %}{{ v }}{% endif -%}
 {%- endmacro %}
 
-{# Affiche les détails d'un contrôle ; les listes d'objets (switchs, sites, sondes...) se déroulent. #}
+{% macro label(k) %}{{ LABELS.get(k) or k|replace('_', ' ')|capitalize }}{% endmacro %}
+
+{% macro cell(c, v) -%}
+  {%- if c == 'feu' and v in FEU_STATUS %}<span class="pill p-{{ FEU_STATUS[v] }}">{{ v }}</span>
+  {%- elif c == 'etat' and v is string %}{{ ETATS.get(v) or v|replace('_', ' ') }}
+  {%- elif v is string and v|length > 18 and v[4:5] == '-' and v[10:11] == 'T' %}{{ v|paris('%d/%m %H:%M:%S') }}
+  {%- elif c == 'alias' and v is mapping %}{{ v.values()|join(' · ') }}
+  {%- elif v is none %}<span class="muted">–</span>
+  {%- else %}{{ render_value(v) }}{% endif -%}
+{%- endmacro %}
+
+{# Liste d'éléments (switchs, applications, API...) : anomalies en tête, regroupée par « groupe » s'il existe. #}
+{% macro render_list(k, items) %}
+  {% set cols = [] %}
+  {% for it in items %}{% for c in it.keys() if c not in cols and c != 'groupe' %}{% set _ = cols.append(c) %}{% endfor %}{% endfor %}
+  {% if 'feu' in cols %}{% set _ = cols.remove('feu') %}{% set _ = cols.insert(0, 'feu') %}{% endif %}
+  {% set ko = items|selectattr('feu', 'defined')|rejectattr('feu', 'equalto', 'vert')|list %}
+  <details class="sub" data-id="liste-{{ k }}" {% if ko %}open{% endif %}>
+    <summary>{{ label(k) }} ({{ items|length }}{% if ko %}, dont {{ ko|length }} en anomalie{% endif %})</summary>
+    {% if items|length > 15 %}<input class="filtre" type="search" placeholder="Filtrer…" oninput="filtrer(this)">{% endif %}
+    {% set groupes = items|map(attribute='groupe')|select|unique|list if items[0].groupe is defined else [] %}
+    {% for g in (groupes or [none]) %}
+      {% set rows = items|selectattr('groupe', 'equalto', g)|list if g else items %}
+      {% if g %}<div class="groupe">{{ g }} ({{ rows|length }})</div>{% endif %}
+      <table>
+        <tr>{% for c in cols %}<th>{{ label(c) }}</th>{% endfor %}</tr>
+        {% for it in rows|list|sort(attribute='nom') %}{% if it.get('feu', 'vert') != 'vert' %}
+        <tr>{% for c in cols %}<td>{{ cell(c, it.get(c)) }}</td>{% endfor %}</tr>{% endif %}{% endfor %}
+        {% for it in rows|list|sort(attribute='nom') %}{% if it.get('feu', 'vert') == 'vert' %}
+        <tr>{% for c in cols %}<td>{{ cell(c, it.get(c)) }}</td>{% endfor %}</tr>{% endif %}{% endfor %}
+      </table>
+    {% endfor %}
+  </details>
+{% endmacro %}
+
+{# Affiche les détails d'un contrôle ; les listes d'objets (switchs, applications, sondes...) se déroulent. #}
 {% macro render_details(d) %}
   {% set lists = [] %}
   <dl class="kv">
   {% for k, v in d.items() if not k.startswith('_') and v is not none %}
     {% if v is iterable and v is not string and v is not mapping %}
       {% if v and v[0] is mapping %}{% set _ = lists.append((k, v)) %}
-      {% else %}<dt>{{ k }}</dt><dd>{{ v|join(', ') if v else 'aucun' }}</dd>{% endif %}
-    {% else %}<dt>{{ k }}</dt><dd>{{ render_value(v) }}</dd>{% endif %}
+      {% else %}<dt>{{ label(k) }}</dt><dd>{{ v|join(', ') if v else 'aucun' }}</dd>{% endif %}
+    {% else %}<dt>{{ label(k) }}</dt><dd>{{ cell(k, v) }}</dd>{% endif %}
   {% endfor %}
   </dl>
-  {% for k, items in lists %}
-    {% set cols = items[0].keys()|list %}
-    <details class="sub">
-      <summary>{{ k }} ({{ items|length }})</summary>
-      <table>
-        <tr>{% for c in cols %}<th>{{ c }}</th>{% endfor %}</tr>
-        {% for it in items %}
-        <tr>{% for c in cols %}<td>{{ render_value(it.get(c)) }}</td>{% endfor %}</tr>
-        {% endfor %}
-      </table>
-    </details>
-  {% endfor %}
+  {% for k, items in lists %}{{ render_list(k, items) }}{% endfor %}
 {% endmacro %}
 
 {% block content %}
@@ -114,4 +138,24 @@
   </table>
 </details>
 {% endfor %}
+<script>
+  // L'actualisation toutes les 30 s ne doit pas refermer ce que l'utilisateur a déplié.
+  const cle = d => d.dataset.id || (d.querySelector('summary')?.textContent || '').replace(/\(.*$/, '').trim();
+  const ouverts = new Set(JSON.parse(sessionStorage.getItem('supext-ouverts') || '[]'));
+  document.querySelectorAll('details').forEach(d => {
+    if (ouverts.has(cle(d))) d.open = true;
+    d.addEventListener('toggle', () => {
+      d.open ? ouverts.add(cle(d)) : ouverts.delete(cle(d));
+      sessionStorage.setItem('supext-ouverts', JSON.stringify([...ouverts]));
+    });
+  });
+  // Filtre une liste dépliée (switchs, applications...) sur le texte de chaque ligne.
+  function filtrer(input) {
+    const q = input.value.toLowerCase();
+    input.closest('details').querySelectorAll('tr').forEach(tr => {
+      if (tr.querySelector('th')) return;
+      tr.style.display = tr.textContent.toLowerCase().includes(q) ? '' : 'none';
+    });
+  }
+</script>
 {% endblock %}

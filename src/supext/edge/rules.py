@@ -39,6 +39,8 @@ class Notification:
 
 
 def matches(m: Match, s: CheckState) -> bool:
+    if m.checks is not None and f"{s.source}/{s.key}" not in m.checks:
+        return False
     for attr in ("source", "category", "key", "name"):
         pattern = getattr(m, attr)
         if pattern is not None and not fnmatchcase(getattr(s, attr) or "", pattern):
@@ -113,7 +115,7 @@ def _notify(settings: EdgeSettings, steps: list[Step], s: CheckState, alert: Ale
         f"Règle : {alert.rule}",
         f"Tableau de bord : {settings.public_url}",
     ] if line)
-    sms = f"{prefix} {s.name} : {s.message}"[:300]
+    sms = f"Supext {prefix} - {s.name} : {s.message}"[:300]
 
     out: list[Notification] = []
     for channel in dict.fromkeys(c for st in steps for c in st.channels):
