@@ -97,6 +97,24 @@ Fonctionnement :
 | POST    | `/api/v1/ack`           | acquittement                                |
 | GET     | `/healthz`              | sonde de vie                                |
 
+## Déploiement dans un LXC Proxmox (sans Docker, recommandé)
+
+Docker dans un LXC non privilégié échoue avec les versions récentes de runc
+(`open sysctl net.ipv4.ip_unprivileged_port_start ... permission denied`). Dans un LXC,
+Supext tourne donc directement avec Python et deux services systemd.
+
+```sh
+apt-get update && apt-get install -y git
+git clone https://github.com/Crapoto94/Supext.git /opt/supext
+cd /opt/supext
+sh deploy/install-native.sh
+```
+
+- Le tableau de bord écoute sur le port **8090**.
+- Suivre les journaux : `journalctl -u supext-core -f` (collecte) et `journalctl -u supext-edge -f`
+  (tableau de bord et alertes).
+- Mise à jour : `sh deploy/update.sh`, qui fait `git pull` puis redémarre les services.
+
 ## Déploiement sur serveur (Docker)
 
 Même principe qu'APM. Le code vient de GitHub, et `git pull` suivi d'une reconstruction met à
