@@ -177,7 +177,7 @@
 {% set STATUT = {'ok': 'OK', 'warning': 'Avertissement', 'critical': 'Critique', 'unknown': 'Inconnu'} %}
 {% set ROW = {'vert': '', 'orange': 'warn', 'jaune': 'warn', 'rouge': 'ko', 'gris': ''} %}
 {# Champs déjà montrés ailleurs dans une ligne de liste. #}
-{% set ROW_SKIP = ['nom', 'feu', 'etat', 'groupe', 'derniere_remontee', 'derniere_mesure', 'site_code'] %}
+{% set ROW_SKIP = ['nom', 'titre', 'feu', 'etat', 'groupe', 'derniere_remontee', 'derniere_mesure', 'site_code'] %}
 
 {% macro chevron() -%}
 <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
@@ -194,20 +194,22 @@
 {%- endmacro %}
 
 {# Une ligne de liste : point d'état, nom, informations secondaires, état et heure à droite. #}
-{% macro list_row(it) %}
+{% macro list_row(it, defaut=none) %}
   {% if it is mapping %}
-    {% set feu = it.get('feu') %}
+    {% set feu = it.get('feu') or defaut %}
     {% set quand = it.get('derniere_remontee') or it.get('derniere_mesure') %}
     {% set extra = [] %}
     {% for c, v in it.items() if c not in ROW_SKIP and v not in (none, '') %}
       {% if c == 'alias' and v is mapping %}{% set _ = extra.append(v.values()|join(' · ')) %}
+      {% elif c == 'demandeur' %}{% set _ = extra.append('Demandé par ' ~ v) %}
+      {% elif c == 'ouvert_le' and v is string %}{% set _ = extra.append('Ouvert le ' ~ v|paris('%d/%m/%Y %H:%M')) %}
       {% elif c == 'temps_ms' %}{% set _ = extra.append(v ~ ' ms') %}
       {% elif v is not mapping %}{% set _ = extra.append(v) %}{% endif %}
     {% endfor %}
     <li class="{{ ROW.get(feu, '') }}">
       <span class="dot d-{{ FEU_STATUS.get(feu, 'unknown') }}" title="{{ feu or 'état inconnu' }}"></span>
       <div class="r-main">
-        <div class="r-title">{{ it.get('nom') or it.values()|first }}</div>
+        <div class="r-title">{{ it.get('nom') or it.get('titre') or it.values()|first }}</div>
         {% if extra %}<div class="r-sub">{{ extra|unique|join(' · ') }}</div>{% endif %}
       </div>
       <div class="r-side">
@@ -223,7 +225,7 @@
 {% macro render_list(k, items, cle) %}
   {% set ko = [] %}{% for it in items if it is mapping and it.get('feu') not in (none, 'vert') %}{% set _ = ko.append(it) %}{% endfor %}
   {% set mappings = items|select('mapping')|list %}
-  <details class="list" data-id="{{ cle }}-{{ k }}" {% if ko and items|length <= 30 %}open{% endif %}>
+  <details class="list" data-id="{{ cle }}-{{ k }}" {% if (ko and items|length <= 30) or k == 'majeurs_liste' %}open{% endif %}>
     <summary>
       <span>{{ label(k) }}</span><span class="n num">{{ items|length }}</span>
       {% if ko %}<span class="pill p-critical">{{ ko|length }} en anomalie</span>{% endif %}
@@ -239,8 +241,8 @@
       {% if g %}<div class="grp">{{ g }} · {{ rows|length }}</div>{% endif %}
       <ul class="rows">
         {# Anomalies d'abord, puis le reste par ordre alphabétique. #}
-        {% for it in rows if it is mapping and it.get('feu') not in (none, 'vert') %}{{ list_row(it) }}{% endfor %}
-        {% for it in (rows|select('mapping')|list|sort(attribute='nom') if rows and rows[0] is mapping and rows[0].nom is defined else rows) if not (it is mapping and it.get('feu') not in (none, 'vert')) %}{{ list_row(it) }}{% endfor %}
+        {% for it in rows if it is mapping and it.get('feu') not in (none, 'vert') %}{{ list_row(it, 'rouge' if k == 'majeurs_liste' else none) }}{% endfor %}
+        {% for it in (rows|select('mapping')|list|sort(attribute='nom') if rows and rows[0] is mapping and rows[0].nom is defined else rows) if not (it is mapping and it.get('feu') not in (none, 'vert')) %}{{ list_row(it, 'rouge' if k == 'majeurs_liste' else none) }}{% endfor %}
       </ul>
     {% endfor %}
     <div class="empty-filter">Aucun élément ne correspond.</div>
