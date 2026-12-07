@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block head %}<noscript><meta http-equiv="refresh" content="30"></noscript>{% endblock %}
+{% block head %}<noscript><meta http-equiv="refresh" content="15"></noscript>{% endblock %}
 {% block title %}Supext – État du SI{% endblock %}
 
 {% block style %}
@@ -54,7 +54,7 @@
   .d-figure .bad { font-size: 14px; font-weight: 650; }
   .bar { height: 6px; border-radius: 99px; background: var(--unknown-soft); overflow: hidden; }
   .bar > span { display: block; height: 100%; border-radius: 99px; background: var(--ok); }
-  .bar.s-warning > span { background: var(--warning); } .bar.s-critical > span { background: var(--critical); }
+  .bar.s-warning > span { background: var(--warning); } .bar.s-critical > span { background: var(--critical); } .bar.s-info > span { background: var(--unknown); }
   .d-sub { font-size: 14px; color: var(--text-2); }
   .d-body { border-top: 1px solid var(--line); padding: 4px 16px 16px; }
   @media (min-width: 720px) { .d-body { padding: 4px 22px 20px; } }
@@ -290,10 +290,10 @@
           {% set pct = (100 * agg.ok / agg.total) if agg.total else 0 %}
           <div class="d-figure">
             <span class="big num">{{ agg.ok }}<span class="of">/{{ agg.total }}</span></span>
-            <span class="unit">{{ unite }} OK</span>
-            {% if agg.total - agg.ok %}<span class="bad c-{{ c.status }}">· {{ agg.total - agg.ok }} en défaut</span>{% endif %}
+            <span class="unit">{{ unite }}{% if not agg.info %} OK{% endif %}</span>
+            {% if agg.total - agg.ok and not agg.info %}<span class="bad c-{{ c.status }}">· {{ agg.total - agg.ok }} en défaut</span>{% endif %}
           </div>
-          <div class="bar s-{{ c.status }}" role="img" aria-label="{{ pct|round|int }} % opérationnels"><span style="width: {{ pct }}%"></span></div>
+          <div class="bar s-{{ 'info' if agg.info else c.status }}" role="img" aria-label="{{ pct|round|int }} % opérationnels"><span style="width: {{ pct }}%"></span></div>
         {% else %}
           <div class="d-sub">
             {% if items|length == 1 %}{{ items[0].message }}
@@ -372,7 +372,7 @@
     } catch (e) { /* réseau coupé : on garde l'affichage actuel */ }
   }
   init();
-  setInterval(rafraichir, 30000);
+  setInterval(rafraichir, 15000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) rafraichir(); });
 </script>
 {% endblock %}

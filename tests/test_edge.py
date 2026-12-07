@@ -245,7 +245,7 @@ def test_tuile_affiche_compteur(client):
                                    "sites": [{"site": "École A", "switchs_hors_ligne": 2}]})])
     client.post("/api/v1/ingest", json=p.model_dump(mode="json"), headers=AUTH)
     summary = client.get("/api/v1/summary").json()
-    assert summary["categories"][0]["compteurs"] == {"switchs": {"ok": 195, "total": 197}}
+    assert summary["categories"][0]["compteurs"] == {"switchs": {"ok": 195, "total": 197, "info": False}}
     html = client.get("/").text
     assert '195<span class="of">/197' in html and "École A" in html and "1 en défaut" not in html
 

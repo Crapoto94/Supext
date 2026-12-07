@@ -276,7 +276,9 @@ def _summary(session: Session, now: datetime) -> dict:
         c["total"] += 1
         cpt = (s.details or {}).get("_compteur")
         if isinstance(cpt, dict) and "total" in cpt:
-            agg = c["compteurs"].setdefault(cpt.get("unite", "éléments"), {"ok": 0, "total": 0})
+            agg = c["compteurs"].setdefault(cpt.get("unite", "éléments"), {"ok": 0, "total": 0, "info": False})
+            # info : simple information (ex. postes allumés), l'écart n'est pas un défaut.
+            agg["info"] = agg["info"] or bool(cpt.get("info"))
             agg["ok"] += int(cpt.get("ok", 0))
             agg["total"] += int(cpt["total"])
         c["counts"][s.status] += 1

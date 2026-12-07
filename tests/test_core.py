@@ -85,7 +85,7 @@ def test_sante_compteur_sondes():
 
 def test_sante_compteur_vue_globale_si():
     from supext.core.connectors.sante import _compteur
-    assert _compteur({"total": 140, "en_ligne": 139}, "serveurs") == {"ok": 139, "total": 140, "unite": "serveurs"}
+    assert _compteur({"total": 140, "en_ligne": 139}, "serveurs") == {"ok": 139, "total": 140, "unite": "serveurs en ligne", "info": True}
     assert _compteur({"total": 693, "en_ligne": 121}, "postes")["ok"] == 121
     assert _compteur({"reussies_24h": 14, "echecs_24h": 23}, "sauvegardes")["total"] == 37
     assert _compteur({"vm_total": 174, "vm_allumees": 155}, "virtualisation")["ok"] == 155

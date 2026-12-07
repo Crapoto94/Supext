@@ -105,15 +105,17 @@ def _compteur(d: dict[str, Any], ind_id: str = "") -> dict[str, Any] | None:
         if "apis_total" in d:
             return {"ok": int(d.get("disponibles", 0)), "total": int(d["apis_total"]), "unite": "API"}
         # Vue globale du SI (Studio IRS)
+        # Serveurs, postes et VM : nombre en ligne / allumés, simple information (« info ») :
+        # un poste éteint ou un serveur arrêté de longue date n'est pas un défaut.
         if ind_id == "serveurs" and "total" in d:
-            return {"ok": int(d.get("en_ligne", 0)), "total": int(d["total"]), "unite": "serveurs"}
+            return {"ok": int(d.get("en_ligne", 0)), "total": int(d["total"]), "unite": "serveurs en ligne", "info": True}
         if ind_id == "postes" and "total" in d:
-            return {"ok": int(d.get("en_ligne", 0)), "total": int(d["total"]), "unite": "postes allumés"}
+            return {"ok": int(d.get("en_ligne", 0)), "total": int(d["total"]), "unite": "postes allumés", "info": True}
         if ind_id == "sauvegardes" and "reussies_24h" in d:
             ok = int(d.get("reussies_24h", 0))
             return {"ok": ok, "total": ok + int(d.get("echecs_24h", 0)), "unite": "sauvegardes (24 h)"}
         if ind_id == "virtualisation" and "vm_total" in d:
-            return {"ok": int(d.get("vm_allumees", 0)), "total": int(d["vm_total"]), "unite": "VM allumées"}
+            return {"ok": int(d.get("vm_allumees", 0)), "total": int(d["vm_total"]), "unite": "VM allumées", "info": True}
         if ind_id == "bases_de_donnees" and "total" in d:
             return {"ok": int(d.get("joignables", 0)), "total": int(d["total"]), "unite": "bases"}
         if ind_id == "securite" and "sla_total" in d:

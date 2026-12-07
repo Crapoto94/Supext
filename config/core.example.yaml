@@ -13,7 +13,7 @@ connectors:
   # Backend de santé de la ville (agrège dsihub, studio_irs...).
   - id: sante
     type: sante
-    interval: 30
+    interval: 15
     url: https://chat.ivry94.fr/supext
     api_key: ${SUPEXT_API_KEY}
     use_system_proxy: false
