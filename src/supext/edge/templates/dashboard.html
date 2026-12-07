@@ -23,7 +23,7 @@
 <style>
   /* ---- Bandeau d'état global ------------------------------------------ */
   .hero { --hero: var(--unknown); display: flex; gap: 16px; align-items: center; padding: 18px; position: relative; overflow: hidden;
-          border-radius: 24px; border-color: color-mix(in srgb, var(--hero) 28%, var(--line));
+          border-radius: 16px; border-color: color-mix(in srgb, var(--hero) 28%, var(--line));
           background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--hero) 24%, var(--surface)) 0%, var(--surface) 62%); }
   .hero.s-ok { --hero: var(--ok); } .hero.s-warning { --hero: var(--warning); }
   .hero.s-critical { --hero: var(--critical); } .hero.s-unknown { --hero: var(--unknown); }
@@ -142,7 +142,7 @@
   /* Repères : quatre pastilles lumineuses */
   .reperes { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
   .repere { --c: var(--unknown); min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
-            padding: 10px 4px 9px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
+            padding: 10px 4px 9px; background: var(--surface); border: 1px solid var(--line); border-radius: 11px;
             font-size: 12.5px; font-weight: 700; box-shadow: var(--shadow); }
   .repere .rn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .repere .dot { width: 14px; height: 14px; background: var(--c); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 20%, transparent), 0 0 14px color-mix(in srgb, var(--c) 55%, transparent); }
@@ -159,7 +159,7 @@
            grid-auto-rows: clamp(46px, calc((100dvh - 262px - env(safe-area-inset-bottom) - 8px * (var(--r) - 1)) / var(--r)), 96px); }
   .srows > li { min-width: 0; }
   .srow { --c: var(--unknown); width: 100%; height: 100%; display: flex; align-items: center; gap: 12px; padding: 0 12px 0 14px; cursor: pointer;
-          background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow);
+          background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow);
           text-align: left; color: var(--text); transition: transform .12s, box-shadow .12s; -webkit-tap-highlight-color: transparent; }
   .srow:active { transform: scale(.97); }
   .srow .dot { width: 14px; height: 14px; background: var(--c); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 18%, transparent); }
@@ -172,7 +172,7 @@
           background: linear-gradient(135deg, color-mix(in srgb, var(--c) 16%, var(--surface)), var(--surface) 80%); }
   .srow.s-critical .dot { animation: pulse 1.6s infinite; }
   @media (max-width: 719px) {
-    .srow { flex-direction: column; justify-content: center; align-items: center; gap: 5px; padding: 6px 6px; border-radius: 16px; text-align: center; }
+    .srow { flex-direction: column; justify-content: center; align-items: center; gap: 5px; padding: 6px 6px; border-radius: 10px; text-align: center; }
     .srow .dot { width: 12px; height: 12px; }
     .srow .txt { align-items: center; max-width: 100%; }
     .srow .nom { font-size: 12.5px; line-height: 1.15; }
