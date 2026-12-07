@@ -6,6 +6,8 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/favicon.svg">
 {% block head %}{% endblock %}
 <title>{% block title %}Supext{% endblock %}</title>
 <style>
@@ -53,7 +55,9 @@
           background: linear-gradient(135deg, #3156d3, #6b4ee6); font-size: 15px; font-weight: 800; }
   .brand small { font-weight: 500; color: var(--muted); font-size: 12px; }
   .brand, .iconbtn { white-space: nowrap; }
-  @media (max-width: 380px) { .brand small { display: none; } }
+  /* Version toujours visible dans l'en-tête, même sur petit écran. */
+  @media (max-width: 380px) { .brand small { font-size: 11px; } .brand { gap: 8px; } }
+  .brand img.logo { padding: 0; background: none; }
   .topbar .spacer { flex: 1; }
   .iconbtn { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 12px; border-radius: 99px;
              color: var(--text-2); border: 1px solid var(--line); background: var(--surface); font-size: 14px; font-weight: 600; }
@@ -115,7 +119,7 @@
 <header class="topbar">
   <div class="topbar-in">
     <a class="brand" href="/" aria-label="Supext, retour au tableau de bord">
-      <span class="logo" aria-hidden="true">S</span>
+      <img class="logo" src="/favicon.svg" alt="" aria-hidden="true">
       <span>Supext <small>v{{ version() }}</small></span>
     </a>
     <span class="spacer"></span>

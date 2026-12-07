@@ -33,7 +33,7 @@ version = {attr = "supext.__version__"}
 where = ["src"]
 
 [tool.setuptools.package-data]
-"supext.edge" = ["templates/*.html"]
+"supext.edge" = ["templates/*.html", "templates/*.svg"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

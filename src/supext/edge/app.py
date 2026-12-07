@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -33,6 +33,7 @@ log = logging.getLogger("supext.edge")
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 templates.env.filters["paris"] = paris
 templates.env.globals["version"] = build_info
+FAVICON = (Path(__file__).parent / "templates" / "favicon.svg").read_bytes()
 # Feux renvoyés par le backend santé -> classes d'état du tableau de bord.
 templates.env.globals["FEU_STATUS"] = {"vert": "ok", "orange": "warning", "jaune": "warning",
                                        "rouge": "critical", "gris": "unknown"}
@@ -159,6 +160,13 @@ def create_app(settings: EdgeSettings, dispatcher: Any = None, run_loop: bool = 
     @app.get("/healthz")
     def healthz() -> dict:
         return {"status": "ok", "version": build_info()}
+
+    # Icône (feux de supervision et tracé de pouls), publique comme /healthz : servie aussi
+    # sous /favicon.ico, que les navigateurs demandent d'office.
+    @app.get("/favicon.svg", include_in_schema=False)
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon() -> Response:
+        return Response(FAVICON, media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
 
     @app.get("/api/v1/summary")
     def summary(session: Session = Depends(db), user: str = Depends(current_user)) -> dict:

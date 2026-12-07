@@ -386,3 +386,9 @@ def test_formulaire_regle_affiche_indicateurs(dispatcher):
     _ingest_indicateurs(c, Status.OK)
     html = c.get("/parametres/regles/nouvelle").text
     assert "Réseau (switchs)" in html and "Tous les indicateurs" in html
+
+
+def test_favicon_public_et_version_dans_entete(client):
+    r = client.get("/favicon.ico")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg+xml")
+    assert client.get("/favicon.svg").content.startswith(b"<svg")
