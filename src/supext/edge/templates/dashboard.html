@@ -152,9 +152,11 @@
 
   /* Vue simple : tuiles, tout tient sur un écran de téléphone */
   .simple { margin-top: 10px; --n: 10; --r: 5; }
-  .srows { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px;
-           grid-template-columns: repeat(2, minmax(0, 1fr));
-           grid-auto-rows: clamp(58px, calc((100dvh - 262px - env(safe-area-inset-bottom) - 10px * (var(--r) - 1)) / var(--r)), 104px); }
+  /* Téléphone : 3 colonnes, tuile verticale (feu au-dessus du nom) ; la hauteur des rangées se partage
+     l'écran restant pour que tout tienne sans défilement (--r = nombre de rangées). */
+  .srows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px;
+           grid-template-columns: repeat(3, minmax(0, 1fr));
+           grid-auto-rows: clamp(46px, calc((100dvh - 262px - env(safe-area-inset-bottom) - 8px * (var(--r) - 1)) / var(--r)), 96px); }
   .srows > li { min-width: 0; }
   .srow { --c: var(--unknown); width: 100%; height: 100%; display: flex; align-items: center; gap: 12px; padding: 0 12px 0 14px; cursor: pointer;
           background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow);
@@ -169,7 +171,14 @@
   .srow.s-warning, .srow.s-critical { border-color: color-mix(in srgb, var(--c) 40%, var(--line));
           background: linear-gradient(135deg, color-mix(in srgb, var(--c) 16%, var(--surface)), var(--surface) 80%); }
   .srow.s-critical .dot { animation: pulse 1.6s infinite; }
-  @media (min-width: 720px) { .srows { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 84px; } .srow .nom { font-size: 16px; } }
+  @media (max-width: 719px) {
+    .srow { flex-direction: column; justify-content: center; align-items: center; gap: 5px; padding: 6px 6px; border-radius: 16px; text-align: center; }
+    .srow .dot { width: 12px; height: 12px; }
+    .srow .txt { align-items: center; max-width: 100%; }
+    .srow .nom { font-size: 12.5px; line-height: 1.15; }
+    .srow .sub { font-size: 9.5px; letter-spacing: .01em; }
+  }
+  @media (min-width: 720px) { .srows { gap: 10px; grid-auto-rows: 84px; } .srow .nom { font-size: 16px; } }
   @media (min-width: 1100px) { .srows { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 </style>
 {% endblock %}
@@ -331,7 +340,7 @@
 
 {# Vue simple : un feu et un nom par domaine, les plus graves en premier. Un appui ouvre le détail en mode expert. #}
 {% set doms = summary.categories|sort(attribute='category')|sort(attribute='severity', reverse=true) %}
-<section class="simple v-simple" data-expert="{{ 1 if expert else 0 }}" style="--n: {{ [doms|length, 1]|max }}; --r: {{ (([doms|length, 1]|max) + 1) // 2 }}" aria-label="État par domaine">
+<section class="simple v-simple" data-expert="{{ 1 if expert else 0 }}" style="--n: {{ [doms|length, 1]|max }}; --r: {{ (([doms|length, 1]|max) + 2) // 3 }}" aria-label="État par domaine">
   <ul class="srows">
   {% for c in doms %}
     <li><button type="button" class="srow s-{{ c.status }}" data-cible="dom-{{ c.category }}" onclick="versExpert(this.dataset.cible)"
