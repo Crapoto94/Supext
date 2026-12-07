@@ -77,6 +77,9 @@ templates.env.globals["LABELS"] = {
     "hotes_evalues": "Hôtes évalués", "anomalies_comportement_24h": "Anomalies de comportement (24 h)",
     "anomalies_critiques": "Anomalies critiques", "evenements_siem_critiques": "Événements SIEM critiques",
     "sla_total": "SLA suivis", "sla_en_depassement": "SLA dépassés",
+    "incidents_critiques_liste": "Incidents critiques", "ouvert_le": "Ouvert le",
+    "vulnerabilites_critiques_top": "Vulnérabilités critiques les plus répandues", "logiciel": "Logiciel",
+    "cvss": "CVSS", "exploitee": "Exploitée (KEV)", "nombre_hotes": "Hôtes touchés",
 }
 
 
