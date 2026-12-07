@@ -59,6 +59,23 @@ templates.env.globals["LABELS"] = {
     "apis_total": "API", "disponibles": "Disponibles", "en_anomalie": "En anomalie", "indisponibles": "Indisponibles",
     "statut_studio_irs": "Statut Studio IRS", "rouge_pct_hors_ligne": "Rouge au-delà de (% hors ligne)",
     "rouge_si_site_coupe": "Rouge si un site est coupé", "remontee_max_minutes": "Remontée max. (min)",
+    # Vue globale du SI (Studio IRS)
+    "total": "Total", "pct_en_ligne": "% en ligne", "windows": "Windows", "linux": "Linux",
+    "serveurs_hors_ligne": "Serveurs hors ligne", "os": "Système", "derniere_vue": "Dernière vue",
+    "windows_11": "Windows 11", "windows_10": "Windows 10 (fin de support)", "parcs": "Parcs", "parc": "Parc",
+    "reussies_24h": "Réussies (24 h)", "echecs_24h": "En échec (24 h)", "pct_reussite_24h": "% de réussite (24 h)",
+    "veeam_jobs_ok": "Jobs Veeam OK", "veeam_jobs_echec": "Jobs Veeam en échec",
+    "vm_total": "VM", "vm_allumees": "VM allumées", "vm_eteintes": "VM éteintes",
+    "conteneurs_total": "Conteneurs", "conteneurs_actifs": "Conteneurs actifs", "conteneurs_arretes": "Conteneurs arrêtés",
+    "conteneurs_en_mauvaise_sante": "Conteneurs en mauvaise santé", "joignables": "Joignables", "injoignables": "Injoignables",
+    "alertes_actives": "Alertes actives", "alertes_critiques": "Alertes critiques", "alertes_avertissement": "Avertissements",
+    "incidents_ouverts": "Incidents ouverts", "incidents_critiques": "Incidents critiques",
+    "incidents_soc_ouverts": "Incidents SOC ouverts", "vulnerabilites_critiques": "Vulnérabilités critiques",
+    "vulnerabilites_elevees": "Vulnérabilités élevées", "hotes_a_mettre_a_jour": "Hôtes à mettre à jour",
+    "correctifs_en_attente": "Correctifs en attente", "score_conformite": "Score de conformité (%)",
+    "hotes_evalues": "Hôtes évalués", "anomalies_comportement_24h": "Anomalies de comportement (24 h)",
+    "anomalies_critiques": "Anomalies critiques", "evenements_siem_critiques": "Événements SIEM critiques",
+    "sla_total": "SLA suivis", "sla_en_depassement": "SLA dépassés",
 }
 
 

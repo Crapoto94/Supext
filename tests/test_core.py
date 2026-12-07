@@ -81,3 +81,14 @@ def test_sante_compteur_sondes():
     apps = [{"nom": "A", "feu": "vert"}, {"nom": "B", "feu": "rouge"}]
     assert _compteur({"applications_total": 2, "en_ligne": 2, "applications": apps})         == {"ok": 1, "total": 2, "unite": "applications"}
     assert _compteur({"apis_total": 5, "disponibles": 4}) == {"ok": 4, "total": 5, "unite": "API"}
+
+
+def test_sante_compteur_vue_globale_si():
+    from supext.core.connectors.sante import _compteur
+    assert _compteur({"total": 140, "en_ligne": 139}, "serveurs") == {"ok": 139, "total": 140, "unite": "serveurs"}
+    assert _compteur({"total": 693, "en_ligne": 121}, "postes")["ok"] == 121
+    assert _compteur({"reussies_24h": 14, "echecs_24h": 23}, "sauvegardes")["total"] == 37
+    assert _compteur({"vm_total": 174, "vm_allumees": 155}, "virtualisation")["ok"] == 155
+    assert _compteur({"total": 3, "joignables": 2}, "bases_de_donnees") == {"ok": 2, "total": 3, "unite": "bases"}
+    assert _compteur({"sla_total": 841, "sla_en_depassement": 637}, "securite")["ok"] == 204
+    assert _compteur({"total": 3, "joignables": 2}) is None  # sans id : pas de devinette

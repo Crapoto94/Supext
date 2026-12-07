@@ -72,7 +72,7 @@ class SanteConnector(Connector):
             message = f"Données anciennes ({minutes} min) - dernier état : {feu or '?'}, {message}"
 
         details = {"feu": feu, "outil": ind.get("source"), **(ind.get("details") or {})}
-        compteur = _compteur(details)
+        compteur = _compteur(details, ind_id)
         if compteur:
             details["_compteur"] = compteur
         return self.result(
@@ -86,7 +86,7 @@ class SanteConnector(Connector):
         )
 
 
-def _compteur(d: dict[str, Any]) -> dict[str, Any] | None:
+def _compteur(d: dict[str, Any], ind_id: str = "") -> dict[str, Any] | None:
     """Nombre d'éléments OK sur le total, affiché sur les tuiles (ex. 197/197 switchs).
 
     Convention Supext : details["_compteur"] = {"ok": int, "total": int, "unite": str}.
@@ -104,6 +104,21 @@ def _compteur(d: dict[str, Any]) -> dict[str, Any] | None:
             return {"ok": ok, "total": int(d["applications_total"]), "unite": "applications"}
         if "apis_total" in d:
             return {"ok": int(d.get("disponibles", 0)), "total": int(d["apis_total"]), "unite": "API"}
+        # Vue globale du SI (Studio IRS)
+        if ind_id == "serveurs" and "total" in d:
+            return {"ok": int(d.get("en_ligne", 0)), "total": int(d["total"]), "unite": "serveurs"}
+        if ind_id == "postes" and "total" in d:
+            return {"ok": int(d.get("en_ligne", 0)), "total": int(d["total"]), "unite": "postes allumés"}
+        if ind_id == "sauvegardes" and "reussies_24h" in d:
+            ok = int(d.get("reussies_24h", 0))
+            return {"ok": ok, "total": ok + int(d.get("echecs_24h", 0)), "unite": "sauvegardes (24 h)"}
+        if ind_id == "virtualisation" and "vm_total" in d:
+            return {"ok": int(d.get("vm_allumees", 0)), "total": int(d["vm_total"]), "unite": "VM allumées"}
+        if ind_id == "bases_de_donnees" and "total" in d:
+            return {"ok": int(d.get("joignables", 0)), "total": int(d["total"]), "unite": "bases"}
+        if ind_id == "securite" and "sla_total" in d:
+            total = int(d["sla_total"])
+            return {"ok": max(total - int(d.get("sla_en_depassement", 0)), 0), "total": total, "unite": "SLA respectés"}
     except (TypeError, ValueError):
         return None
     return None
