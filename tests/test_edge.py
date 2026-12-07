@@ -231,3 +231,12 @@ def test_tuile_affiche_compteur(client):
     assert summary["categories"][0]["compteurs"] == {"switchs": {"ok": 195, "total": 197}}
     html = client.get("/").text
     assert "195/197" in html and "École A" in html and "heure de Paris" in html
+
+
+def test_jeton_vide_refuse(dispatcher):
+    from fastapi.testclient import TestClient
+
+    from supext.edge.app import create_app
+    app = create_app(make_settings(ingest_tokens={"core-test": ""}), dispatcher=dispatcher, run_loop=False)
+    with TestClient(app) as c:
+        assert c.post("/api/v1/ingest", json=payload(Status.OK), headers={"Authorization": "Bearer "}).status_code == 401

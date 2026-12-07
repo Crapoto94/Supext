@@ -14,11 +14,12 @@ rand_hex() { head -c 32 /dev/urandom | od -An -tx1 | tr -dc '0-9a-f'; }
 # Secrets : un .env avec des jetons générés, à compléter (clé API, Frizbi).
 if [ ! -f .env ]; then
   cp deploy/env.example .env
-  sed -i "s/^SUPEXT_INGEST_TOKEN=$/SUPEXT_INGEST_TOKEN=$(rand_hex)/" .env
-  sed -i "s/^SUPEXT_SECRET_KEY=$/SUPEXT_SECRET_KEY=$(rand_hex)/" .env
-  chmod 600 .env
   echo ">> .env créé : renseignez SUPEXT_API_KEY, FRIZBI_LOGIN et FRIZBI_PASSWORD."
 fi
+# Jetons internes générés s'ils sont vides (un jeton vide laisserait l'ingestion ouverte).
+sed -i "s/^SUPEXT_INGEST_TOKEN=$/SUPEXT_INGEST_TOKEN=$(rand_hex)/" .env
+sed -i "s/^SUPEXT_SECRET_KEY=$/SUPEXT_SECRET_KEY=$(rand_hex)/" .env
+chmod 600 .env
 
 # Configuration : copiée des exemples si absente (fichiers non versionnés, conservés par git pull).
 [ -f config/core.yaml ] || { cp config/core.example.yaml config/core.yaml; echo ">> config/core.yaml créé"; }

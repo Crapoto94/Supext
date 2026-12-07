@@ -39,7 +39,8 @@ def core_for_token(tokens: dict[str, str], header: str | None) -> str:
     if header and header.lower().startswith("bearer "):
         token = header[7:].strip()
         for core_id, expected in tokens.items():
-            if hmac.compare_digest(token.encode(), expected.encode()):
+            # Un jeton vide (variable non renseignée) n'ouvre jamais l'accès.
+            if token and expected and hmac.compare_digest(token.encode(), expected.encode()):
                 return core_id
     raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Jeton invalide")
 

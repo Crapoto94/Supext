@@ -7,3 +7,4 @@ data/
 config/core.yaml
 config/edge.yaml
 .env
+.env.*
