@@ -94,6 +94,8 @@ def test_vue_simple_sans_mot_de_passe(client):
     assert "détail du contrôle" not in html                         # le détail n'est PAS dans la page
     assert 'class="v-expert"' not in html
     assert 'id="mode-btn"' in html and "Mode expert" in html
+    assert '<span class="sub">depuis ' in html                       # date du passage au rouge
+    assert "class=\"sub\">Critique" not in html                    # plus de libellé d'état
 
 
 def test_mode_expert_apres_connexion(expert_client):
@@ -529,3 +531,11 @@ def test_smtp_envoi_brevo(monkeypatch):
     assert calls == [("connect", "smtp-relay.brevo.com", 587), ("starttls",), ("login", "l@smtp-brevo.com"),
                      ("send", "Supext <s@example.fr>", "a@example.fr")]
     assert "réussie" in asyncio.run(d.test_email_connection())
+
+
+def test_depuis_jour_meme_ou_date():
+    from datetime import datetime
+    from supext.edge.app import _depuis
+    now = datetime(2026, 12, 7, 15, 0)
+    assert _depuis(datetime(2026, 12, 7, 13, 32), now) == "depuis 14:32"
+    assert _depuis(datetime(2026, 12, 5, 9, 5), now) == "depuis 05/12 10:05"

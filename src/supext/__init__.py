@@ -6,7 +6,7 @@ import subprocess
 from functools import lru_cache
 
 # Version unique du projet (reprise par pyproject.toml). À augmenter à chaque livraison.
-__version__ = "0.7.4"
+__version__ = "0.7.5"
 
 
 @lru_cache(maxsize=1)

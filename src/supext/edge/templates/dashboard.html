@@ -166,7 +166,7 @@
   .srow .txt { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
   .srow .nom { font-size: 14.5px; font-weight: 650; line-height: 1.2; letter-spacing: -.005em; overflow-wrap: anywhere;
                display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .srow .sub { font-size: 11.5px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; color: var(--c); }
+  .srow .sub { font-size: 12px; font-weight: 600; color: var(--c); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .srow.s-ok { --c: var(--ok); } .srow.s-warning { --c: var(--warning); } .srow.s-critical { --c: var(--critical); }
   .srow.s-warning, .srow.s-critical { border-color: color-mix(in srgb, var(--c) 40%, var(--line));
           background: linear-gradient(135deg, color-mix(in srgb, var(--c) 16%, var(--surface)), var(--surface) 80%); }
@@ -176,7 +176,7 @@
     .srow .dot { width: 12px; height: 12px; }
     .srow .txt { align-items: center; max-width: 100%; }
     .srow .nom { font-size: 12.5px; line-height: 1.15; }
-    .srow .sub { font-size: 9.5px; letter-spacing: .01em; }
+    .srow .sub { font-size: 10.5px; }
   }
   @media (min-width: 720px) { .srows { gap: 10px; grid-auto-rows: 84px; } .srow .nom { font-size: 16px; } }
   @media (min-width: 1100px) { .srows { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -344,9 +344,9 @@
   <ul class="srows">
   {% for c in doms %}
     <li><button type="button" class="srow s-{{ c.status }}" data-cible="dom-{{ c.category }}" onclick="versExpert(this.dataset.cible)"
-                aria-label="{{ c.category }} : {{ STATUT[c.status] }}. Voir le détail">
+                aria-label="{{ c.category }} : {{ STATUT[c.status] }}{% if c.depuis %} {{ c.depuis }}{% endif %}. Voir le détail">
       <span class="dot"></span>
-      <span class="txt"><span class="nom">{{ c.category }}</span>{% if c.status != 'ok' %}<span class="sub">{{ STATUT[c.status] }}</span>{% endif %}</span>
+      <span class="txt"><span class="nom">{{ c.category }}</span>{% if c.depuis %}<span class="sub">{{ c.depuis }}</span>{% endif %}</span>
     </button></li>
   {% endfor %}
   </ul>

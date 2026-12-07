@@ -27,7 +27,7 @@ from .notifiers import Dispatcher
 from .rules import STATUS_FR, evaluate
 from .settings import EdgeSettings
 from .reperes import calcul as calcul_reperes
-from .timefmt import paris
+from .timefmt import paris, to_paris
 from .ui_rules import effective_settings
 
 log = logging.getLogger("supext.edge")
@@ -282,6 +282,13 @@ def _state_dict(s: CheckState, now: datetime | None = None) -> dict:
     }
 
 
+def _depuis(dt: datetime, now: datetime) -> str:
+    """« depuis 14:32 » le jour même, sinon « depuis 05/12 14:32 » (heure de Paris)."""
+    loc = to_paris(dt)
+    fmt = "%H:%M" if loc.date() == to_paris(now).date() else "%d/%m %H:%M"
+    return "depuis " + loc.strftime(fmt)
+
+
 def _public(d: dict) -> dict:
     return {k: v for k, v in d.items() if not k.endswith("_dt")}
 
@@ -301,6 +308,11 @@ def _summary(session: Session, now: datetime) -> dict:
             agg["total"] += int(cpt["total"])
         c["counts"][s.status] += 1
         c["status"] = Status.worst([c["status"], Status(s.status)])
+        c.setdefault("_etats", []).append((s.status, s.status_since))
+    for c in cats.values():
+        # Depuis quand le domaine est dans son état : le plus ancien contrôle à ce niveau.
+        dates = [d for st, d in c.pop("_etats", []) if st == c["status"].value and d]
+        c["depuis"] = _depuis(min(dates), now) if dates and c["status"] != Status.OK else ""
     cores = [{"core_id": hb.core_id, "last_seen": hb.last_seen.isoformat() + "Z", "age": _age(now, hb.last_seen),
               "age_s": (now - hb.last_seen).total_seconds()}
              for hb in session.scalars(select(CoreHeartbeat))]
