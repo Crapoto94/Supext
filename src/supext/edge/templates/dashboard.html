@@ -5,11 +5,13 @@
   (function () {
     const q = new URLSearchParams(location.search).get('mode');
     if (q === 'expert' || q === 'simple') localStorage.setItem('supext-mode', q);
-    document.documentElement.dataset.mode = localStorage.getItem('supext-mode') === 'expert' ? 'expert' : 'simple';
+    // Le détail n'est servi qu'après saisie du mot de passe : sans lui, on reste en vue simple.
+    const autorise = {{ 'true' if expert else 'false' }};
+    document.documentElement.dataset.mode = autorise && localStorage.getItem('supext-mode') === 'expert' ? 'expert' : 'simple';
   })();
 </script>{% endblock %}
 {% block tools %}
-<button class="iconbtn" type="button" id="mode-btn" onclick="basculer()" aria-pressed="false">
+<button class="iconbtn" type="button" id="mode-btn" onclick="bouton()" aria-pressed="false">
   <svg class="i-expert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
   <svg class="i-simple" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
   <span id="mode-lbl">Mode expert</span>
@@ -293,10 +295,10 @@
 
 {# Vue simple : un feu et un nom par domaine, les plus graves en premier. Un appui ouvre le détail en mode expert. #}
 {% set doms = summary.categories|sort(attribute='category')|sort(attribute='severity', reverse=true) %}
-<section class="simple v-simple" style="--n: {{ [doms|length, 1]|max }}" aria-label="État par domaine">
+<section class="simple v-simple" data-expert="{{ 1 if expert else 0 }}" style="--n: {{ [doms|length, 1]|max }}" aria-label="État par domaine">
   <ul class="srows">
   {% for c in doms %}
-    <li><button type="button" class="srow s-{{ c.status }}" data-cible="dom-{{ c.category }}" onclick="voirDetail(this.dataset.cible)"
+    <li><button type="button" class="srow s-{{ c.status }}" data-cible="dom-{{ c.category }}" onclick="versExpert(this.dataset.cible)"
                 aria-label="{{ c.category }} : {{ STATUT[c.status] }}. Voir le détail">
       <span class="dot d-{{ c.status }}"></span>
       <span class="nom">{{ c.category }}</span>
@@ -306,6 +308,7 @@
   </ul>
 </section>
 
+{% if expert %}
 <div class="v-expert">
 {% if problems %}
 <section class="section" aria-labelledby="t-pb">
@@ -384,6 +387,7 @@
   </div>
 </section>
 </div>
+{% endif %}
 
 <script>
   // Ouvert/fermé et filtres gardés d'une actualisation à l'autre (et d'une visite à l'autre dans l'onglet).
@@ -432,7 +436,7 @@
       if (!r.ok) return;
       const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
       const neuf = doc.querySelector('main');
-      if (neuf) { document.querySelector('main').replaceWith(neuf); init(); }
+      if (neuf) { document.querySelector('main').replaceWith(neuf); init(); if (!autorise()) { document.documentElement.dataset.mode = 'simple'; majBouton(); } }
     } catch (e) { /* réseau coupé : on garde l'affichage actuel */ }
   }
   // ---- Bascule simple / expert --------------------------------------------------
@@ -443,8 +447,18 @@
     b.setAttribute('aria-pressed', expert);
     document.getElementById('mode-lbl').textContent = expert ? 'Vue simple' : 'Mode expert';
   }
+  const autorise = () => document.querySelector('.simple')?.dataset.expert === '1';
+  // Vers le mode expert : directement si la session est déjà identifiée, sinon mot de passe puis retour ici.
+  function versExpert(domaine) {
+    if (autorise()) { domaine ? voirDetail(domaine) : basculer('expert'); return; }
+    let retour = '/?mode=expert';
+    if (domaine) retour += '&d=' + encodeURIComponent(domaine.replace(/^dom-/, ''));
+    location.href = '/parametres?next=' + encodeURIComponent(retour);
+  }
+  function bouton() { document.documentElement.dataset.mode === 'expert' ? basculer('simple') : versExpert(); }
   function basculer(vers) {
     const m = vers || (document.documentElement.dataset.mode === 'expert' ? 'simple' : 'expert');
+    if (m === 'expert' && !autorise()) return versExpert();
     document.documentElement.dataset.mode = m;
     localStorage.setItem('supext-mode', m);
     majBouton(); window.scrollTo(0, 0);
@@ -457,6 +471,8 @@
   }
   majBouton();
   init();
+  const cible = new URLSearchParams(location.search).get('d');
+  if (cible) { history.replaceState(null, '', '/'); if (autorise()) voirDetail('dom-' + cible); }
   setInterval(rafraichir, 15000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) rafraichir(); });
 </script>

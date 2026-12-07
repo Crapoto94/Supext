@@ -59,3 +59,17 @@ def app(dispatcher):
 def client(app) -> TestClient:
     with TestClient(app) as c:
         yield c
+
+
+ADMIN_PASSWORD = "mot-de-passe-admin-de-test"
+
+
+@pytest.fixture
+def expert_client(dispatcher) -> TestClient:
+    """Client déjà identifié avec le mot de passe des Paramètres (donne accès à la vue expert)."""
+    from supext.edge.auth import hash_password
+    app = create_app(make_settings(admin_password_hash=hash_password(ADMIN_PASSWORD)),
+                     dispatcher=dispatcher, run_loop=False)
+    with TestClient(app) as c:
+        c.post("/parametres/login", data={"password": ADMIN_PASSWORD})
+        yield c

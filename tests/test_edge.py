@@ -53,13 +53,15 @@ def test_ingest_et_historique(client):
     assert summary["categories"][0]["counts"]["critical"] == 1
 
 
-def test_dashboard_s_affiche(client):
+def test_dashboard_s_affiche(expert_client):
+    client = expert_client
     client.post("/api/v1/ingest", json=payload(Status.CRITICAL), headers=AUTH)
     html = client.get("/").text
     assert "Sauvegarde AD" in html and "Critique" in html and "Incident en cours" in html
 
 
-def test_dashboard_listes_detaillees(client):
+def test_dashboard_listes_detaillees(expert_client):
+    client = expert_client
     """Listes du backend santé : anomalies en tête, regroupement par groupe, dates en heure de Paris."""
     apis = [{"nom": "Zeta", "groupe": "Applications vibecodées", "feu": "vert", "etat": "ok",
              "derniere_mesure": "2026-07-01T10:00:00Z"},
@@ -76,17 +78,50 @@ def test_dashboard_listes_detaillees(client):
     assert ">12:00<" in html                                     # 10:00 UTC = 12:00 à Paris (été)
 
 
-def test_vue_simple_et_mode_expert(client):
-    """La vue simple liste un feu et un nom par domaine (les plus graves d'abord) ; le détail reste dans la vue expert."""
-    for cat, st in (("Réseau", Status.OK), ("Sauvegardes", Status.CRITICAL)):
+def _ingere(client, *couples):
+    for cat, st in couples:
         p = IngestPayload(core_id="core-test", results=[CheckResult(
             source="x", key=cat, name=cat, category=cat, status=st, message="détail du contrôle")])
         client.post("/api/v1/ingest", json=p.model_dump(mode="json"), headers=AUTH)
+
+
+def test_vue_simple_sans_mot_de_passe(client):
+    """Sans mot de passe : seule la vue simple est servie (un feu et un nom par domaine, les plus graves d'abord)."""
+    _ingere(client, ("Réseau", Status.OK), ("Sauvegardes", Status.CRITICAL))
     html = client.get("/").text
-    simple = html[html.index('class="simple v-simple"'):html.index('class="v-expert"')]
-    assert simple.index("Sauvegardes") < simple.index("Réseau")        # le plus grave en premier
-    assert "détail du contrôle" not in simple                           # pas de détail en vue simple
+    assert 'class="simple v-simple" data-expert="0"' in html
+    assert html.index("Sauvegardes") < html.index("Réseau")        # le plus grave en premier
+    assert "détail du contrôle" not in html                         # le détail n'est PAS dans la page
+    assert 'class="v-expert"' not in html
     assert 'id="mode-btn"' in html and "Mode expert" in html
+
+
+def test_mode_expert_apres_connexion(expert_client):
+    _ingere(expert_client, ("Réseau", Status.OK), ("Sauvegardes", Status.CRITICAL))
+    html = expert_client.get("/").text
+    assert 'data-expert="1"' in html and 'class="v-expert"' in html
+    assert "détail du contrôle" in html
+
+
+def test_bouton_expert_demande_le_mot_de_passe(client):
+    """Le bouton mène à la connexion, avec retour vers la vue expert ; l'adresse de retour reste interne."""
+    from supext.edge.auth import hash_password
+    from fastapi.testclient import TestClient
+    from supext.edge.app import create_app
+
+    from .conftest import ADMIN_PASSWORD
+    app = create_app(make_settings(admin_password_hash=hash_password(ADMIN_PASSWORD)), run_loop=False)
+    with TestClient(app) as c:
+        page = c.get("/parametres", params={"next": "/?mode=expert"}).text
+        assert "Accès au mode expert" in page and 'name="next" value="/?mode=expert"' in page
+        faux = c.post("/parametres/login", data={"password": "faux", "next": "/?mode=expert"}, follow_redirects=False)
+        assert faux.headers["location"].startswith("/parametres?err=") and "next=%2F%3Fmode%3Dexpert" in faux.headers["location"]
+        ok = c.post("/parametres/login", data={"password": ADMIN_PASSWORD, "next": "/?mode=expert"}, follow_redirects=False)
+        assert ok.status_code == 303 and ok.headers["location"] == "/?mode=expert"
+        # une adresse extérieure est ignorée
+        for mauvais in ("https://pirate.example", "//pirate.example", "/\pirate"):
+            r = c.post("/parametres/login", data={"password": ADMIN_PASSWORD, "next": mauvais}, follow_redirects=False)
+            assert r.headers["location"] == "/parametres"
 
 
 # -- Règles et escalade --------------------------------------------------------
@@ -251,7 +286,8 @@ def test_frizbi_format_mobile():
     assert frizbi_mobile("06.01.02.03.04") == "0601020304"
 
 
-def test_tuile_affiche_compteur(client):
+def test_tuile_affiche_compteur(expert_client):
+    client = expert_client
     p = IngestPayload(core_id="core-test", results=[CheckResult(
         source="sante", key="indicateur:reseau", name="Réseau (switchs)", category="Réseau (switchs)",
         status=Status.OK, details={"_compteur": {"ok": 195, "total": 197, "unite": "switchs"},

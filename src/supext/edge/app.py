@@ -137,7 +137,7 @@ def create_app(settings: EdgeSettings, dispatcher: Any = None, run_loop: bool = 
     app.state.sessions = make_sessionmaker(make_engine(settings.database))
     app.state.dispatcher = dispatcher or Dispatcher(settings.notifiers)
 
-    from .admin import router as admin_router
+    from .admin import is_admin, router as admin_router
     app.include_router(admin_router)
 
     def db() -> Session:  # type: ignore[misc]
@@ -228,6 +228,8 @@ def create_app(settings: EdgeSettings, dispatcher: Any = None, run_loop: bool = 
             "summary": data, "by_cat": dict(sorted(by_cat.items())), "problems": problems,
             "status_fr": STATUS_FR, "user": user, "now": now,
             "heartbeat_timeout": settings.heartbeat_timeout,
+            # Le détail (mode expert) n'est servi qu'avec le mot de passe des Paramètres.
+            "expert": is_admin(request),
         })
 
     @app.post("/ui/ack")

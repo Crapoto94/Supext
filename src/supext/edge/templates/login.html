@@ -9,14 +9,15 @@
 {% block content %}
 <div class="card card-pad" style="max-width:420px;margin:8vh auto 0">
   <div class="logo" style="width:44px;height:44px;border-radius:13px;font-size:20px;margin-bottom:14px" aria-hidden="true">S</div>
-  <h1 style="font-size:22px">Accès aux paramètres</h1>
+  <h1 style="font-size:22px">{{ 'Accès au mode expert' if next else 'Accès aux paramètres' }}</h1>
   {% if not configured %}
     <p class="muted" style="margin-bottom:0">Le module Paramètres n'est pas activé : aucun mot de passe n'est défini
       (<code>admin_password_hash</code> dans la configuration de l'Edge).</p>
   {% else %}
-    <p class="muted" style="margin:6px 0 18px">Réservé à l'équipe d'exploitation.</p>
+    <p class="muted" style="margin:6px 0 18px">Réservé à l'équipe d'exploitation{% if next %} : même mot de passe que les paramètres{% endif %}.</p>
     {% if err %}<div class="banner p-critical" role="alert">{{ err }}</div>{% endif %}
     <form method="post" action="/parametres/login" class="stack">
+      <input type="hidden" name="next" value="{{ next or '' }}">
       <label class="lbl" for="pw" style="margin:0">Mot de passe</label>
       <input class="field" id="pw" type="password" name="password" autofocus required autocomplete="current-password">
       <button class="btn primary block" type="submit">Entrer</button>

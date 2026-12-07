@@ -33,18 +33,34 @@ def _is_admin(request: Request) -> bool:
     return admin_cookie_valid(_secret(request), request.cookies.get(ADMIN_COOKIE), time.time())
 
 
+is_admin = _is_admin  # utilisé aussi par le tableau de bord (mode expert)
+
+
+def _safe_next(target: str | None) -> str:
+    """Adresse de retour après connexion : un chemin du site seulement (pas d'URL externe)."""
+    t = (target or "").strip()
+    interdits = (chr(92), chr(13), chr(10))  # antislash, retours à la ligne : détournement de l'adresse
+    ok = t.startswith("/") and not t.startswith("//") and not any(c in t for c in interdits)
+    return t if ok else ""
+
+
 def _back(msg: str, ok: bool = True, anchor: str = "") -> RedirectResponse:
     url = f"/parametres?{'ok' if ok else 'err'}={quote(msg)}" + (f"#{anchor}" if anchor else "")
     return RedirectResponse(url, status_code=303)
 
 
 @router.get("/parametres", response_class=HTMLResponse)
-def parametres(request: Request, ok: str | None = None, err: str | None = None):  # type: ignore[no-untyped-def]
+def parametres(request: Request, ok: str | None = None, err: str | None = None,
+               next: str | None = None):  # type: ignore[no-untyped-def]
     from .app import templates
     settings = request.app.state.settings
-    if not _is_admin(request):
+    retour = _safe_next(next)
+    if _is_admin(request):
+        if retour:  # déjà connecté : on poursuit directement (ex. bouton « Mode expert »)
+            return RedirectResponse(retour, status_code=303)
+    else:
         return templates.TemplateResponse(request, "login.html", {
-            "err": err, "configured": bool(settings.admin_password_hash)})
+            "err": err, "configured": bool(settings.admin_password_hash), "next": retour})
     with request.app.state.sessions() as session:
         logs = list(session.scalars(select(NotificationLog).order_by(NotificationLog.at.desc()).limit(20)))
         contacts = list(session.scalars(select(AlertContact).order_by(AlertContact.name)))
@@ -60,12 +76,14 @@ def parametres(request: Request, ok: str | None = None, err: str | None = None):
 
 
 @router.post("/parametres/login")
-async def login(request: Request, password: str = Form(...)) -> RedirectResponse:
+async def login(request: Request, password: str = Form(...), next: str = Form("")) -> RedirectResponse:
     stored = request.app.state.settings.admin_password_hash
+    retour = _safe_next(next)
     if not stored or not verify_password(password, stored):
         await asyncio.sleep(1)  # freine les essais en série
-        return RedirectResponse(f"/parametres?err={quote('Mot de passe incorrect')}", status_code=303)
-    resp = RedirectResponse("/parametres", status_code=303)
+        suite = f"&next={quote(retour, safe='')}" if retour else ""
+        return RedirectResponse(f"/parametres?err={quote('Mot de passe incorrect')}{suite}", status_code=303)
+    resp = RedirectResponse(retour or "/parametres", status_code=303)
     resp.set_cookie(ADMIN_COOKIE, make_admin_cookie(_secret(request), time.time()), max_age=ADMIN_SESSION_SECONDS,
                     httponly=True, samesite="strict", secure=request.url.scheme == "https")
     return resp
