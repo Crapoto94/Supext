@@ -50,11 +50,13 @@
   button { cursor: pointer; } button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin-bottom: 16px; }
   .card h2 { margin-top: 0; }
+  footer { text-align: center; color: var(--muted); font-size: 12px; padding: 18px 0 24px; }
+  .version { color: var(--muted); font-size: 12px; font-weight: 400; margin-left: 6px; }
 </style>
 </head>
 <body>
 <header>
-  <h1><a href="/">Supext – État de santé du SI</a></h1>
+  <h1><a href="/">Supext – État de santé du SI</a><span class="version">v{{ version() }}</span></h1>
   {% block status %}{% endblock %}
   <nav><a href="/parametres">⚙ Paramètres</a></nav>
   <span class="meta">{% block meta %}{% endblock %}</span>
@@ -62,5 +64,6 @@
 <main>
 {% block content %}{% endblock %}
 </main>
+<footer>Supext v{{ version() }}</footer>
 </body>
 </html>

@@ -240,3 +240,10 @@ def test_jeton_vide_refuse(dispatcher):
     app = create_app(make_settings(ingest_tokens={"core-test": ""}), dispatcher=dispatcher, run_loop=False)
     with TestClient(app) as c:
         assert c.post("/api/v1/ingest", json=payload(Status.OK), headers={"Authorization": "Bearer "}).status_code == 401
+
+
+def test_version_affichee(client):
+    from supext import __version__
+    assert client.get("/healthz").json()["version"].startswith(__version__)
+    html = client.get("/").text
+    assert f"v{__version__}" in html

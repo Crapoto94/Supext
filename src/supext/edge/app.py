@@ -17,6 +17,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from supext import __version__, build_info
 from supext.common.models import IngestPayload, Status
 
 from .auth import core_for_token, current_user
@@ -30,6 +31,7 @@ from .timefmt import paris
 log = logging.getLogger("supext.edge")
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 templates.env.filters["paris"] = paris
+templates.env.globals["version"] = build_info
 
 
 class AckRequest(BaseModel):
@@ -84,7 +86,7 @@ def create_app(settings: EdgeSettings, dispatcher: Any = None, run_loop: bool = 
         if task:
             task.cancel()
 
-    app = FastAPI(title="Supext Edge", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Supext Edge", version=__version__, lifespan=lifespan)
     app.state.settings = settings
     app.state.sessions = make_sessionmaker(make_engine(settings.database))
     app.state.dispatcher = dispatcher or Dispatcher(settings.notifiers)
@@ -111,7 +113,7 @@ def create_app(settings: EdgeSettings, dispatcher: Any = None, run_loop: bool = 
 
     @app.get("/healthz")
     def healthz() -> dict:
-        return {"status": "ok"}
+        return {"status": "ok", "version": build_info()}
 
     @app.get("/api/v1/summary")
     def summary(session: Session = Depends(db), user: str = Depends(current_user)) -> dict:

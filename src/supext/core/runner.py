@@ -83,6 +83,8 @@ class CoreRunner:
                 await asyncio.sleep(self.push_interval)
 
     async def run(self) -> None:
+        from supext import build_info
+        log.info("Supext Core v%s", build_info())
         log.info("Core %s démarré : %d connecteur(s), envoi vers %s toutes les %ss",
                  self.core_id, len(self.connectors), self.edge_url, self.push_interval)
         tasks = [asyncio.create_task(self._connector_loop(c)) for c in self.connectors]
