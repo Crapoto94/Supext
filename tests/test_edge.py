@@ -76,6 +76,19 @@ def test_dashboard_listes_detaillees(client):
     assert ">12:00<" in html                                     # 10:00 UTC = 12:00 à Paris (été)
 
 
+def test_vue_simple_et_mode_expert(client):
+    """La vue simple liste un feu et un nom par domaine (les plus graves d'abord) ; le détail reste dans la vue expert."""
+    for cat, st in (("Réseau", Status.OK), ("Sauvegardes", Status.CRITICAL)):
+        p = IngestPayload(core_id="core-test", results=[CheckResult(
+            source="x", key=cat, name=cat, category=cat, status=st, message="détail du contrôle")])
+        client.post("/api/v1/ingest", json=p.model_dump(mode="json"), headers=AUTH)
+    html = client.get("/").text
+    simple = html[html.index('class="simple v-simple"'):html.index('class="v-expert"')]
+    assert simple.index("Sauvegardes") < simple.index("Réseau")        # le plus grave en premier
+    assert "détail du contrôle" not in simple                           # pas de détail en vue simple
+    assert 'id="mode-btn"' in html and "Mode expert" in html
+
+
 # -- Règles et escalade --------------------------------------------------------
 
 def cycle(app, minutes_later: float = 0) -> None:

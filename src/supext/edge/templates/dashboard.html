@@ -1,5 +1,20 @@
 {% extends "base.html" %}
-{% block head %}<noscript><meta http-equiv="refresh" content="15"></noscript>{% endblock %}
+{% block head %}<noscript><meta http-equiv="refresh" content="15"></noscript>
+<script>
+  // Vue simple par défaut ; « expert » se retient sur cet appareil (ou ?mode=expert dans l'adresse).
+  (function () {
+    const q = new URLSearchParams(location.search).get('mode');
+    if (q === 'expert' || q === 'simple') localStorage.setItem('supext-mode', q);
+    document.documentElement.dataset.mode = localStorage.getItem('supext-mode') === 'expert' ? 'expert' : 'simple';
+  })();
+</script>{% endblock %}
+{% block tools %}
+<button class="iconbtn" type="button" id="mode-btn" onclick="basculer()" aria-pressed="false">
+  <svg class="i-expert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+  <svg class="i-simple" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+  <span id="mode-lbl">Mode expert</span>
+</button>
+{% endblock %}
 {% block title %}Supext – État du SI{% endblock %}
 
 {% block style %}
@@ -38,6 +53,7 @@
   .domains { display: grid; gap: 12px; align-items: start; }
   @media (min-width: 720px) { .domains { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (min-width: 1100px) { .domains { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .domain { scroll-margin-top: 70px; }
   .domain[open] { grid-column: 1 / -1; }
   .domain > summary { list-style: none; cursor: pointer; padding: 16px; display: grid; gap: 10px; border-radius: var(--radius); }
   .domain > summary::-webkit-details-marker { display: none; }
@@ -100,6 +116,37 @@
   .tech > summary { cursor: pointer; color: var(--muted); font-weight: 600; }
   .tech dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 0 0; color: var(--text-2); }
   .tech dt { color: var(--muted); } .tech dd { margin: 0; overflow-wrap: anywhere; }
+
+  /* ---- Bascule simple / expert ---------------------------------------- */
+  html:not([data-mode="expert"]) .v-expert { display: none !important; }
+  html[data-mode="expert"] .v-simple { display: none !important; }
+  html:not([data-mode="expert"]) .i-simple, html[data-mode="expert"] .i-expert { display: none; }
+
+  /* ---- Vue simple : tout tient sur un écran de téléphone ---------------- */
+  html:not([data-mode="expert"]) main { padding-top: 10px; padding-bottom: 8px; }
+  html:not([data-mode="expert"]) footer { display: none; }
+  html:not([data-mode="expert"]) .hero { padding: 12px 14px; gap: 12px; }
+  html:not([data-mode="expert"]) .hero-icon { width: 38px; height: 38px; }
+  html:not([data-mode="expert"]) .hero-icon svg { width: 22px; height: 22px; }
+  html:not([data-mode="expert"]) .hero h1 { font-size: 18px; }
+  html:not([data-mode="expert"]) .hero p { margin-top: 2px; font-size: 13px; }
+  html:not([data-mode="expert"]) .hero br { display: none; }
+  html:not([data-mode="expert"]) .hero .live { margin-left: 8px; }
+  .simple { margin-top: 10px; --n: 10; }
+  .srows { list-style: none; margin: 0; padding: 0; display: grid;
+           /* les lignes se partagent la hauteur de l'écran : 13 domaines ou 6, ça tient toujours */
+           grid-auto-rows: clamp(34px, calc((100dvh - 186px - env(safe-area-inset-bottom) - 6px * (var(--n) - 1)) / var(--n)), 58px); gap: 6px; }
+  .srow { width: 100%; height: 100%; display: flex; align-items: center; gap: 12px; padding: 0 14px; cursor: pointer;
+          background: var(--surface); border: 1px solid var(--line); border-left: 5px solid var(--unknown);
+          border-radius: 12px; box-shadow: var(--shadow); text-align: left; color: var(--text); font-size: 16px; font-weight: 600; }
+  .srow:active { background: var(--surface-2); }
+  .srow .nom { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .srow .dot { width: 14px; height: 14px; }
+  .srow.s-ok { border-left-color: var(--ok); } .srow.s-warning { border-left-color: var(--warning); background: color-mix(in srgb, var(--warning-soft) 60%, var(--surface)); }
+  .srow.s-critical { border-left-color: var(--critical); background: color-mix(in srgb, var(--critical-soft) 70%, var(--surface)); }
+  .srow .pill { font-size: 12px; padding: 2px 9px; }
+  @media (min-width: 720px) { .srows { grid-template-columns: repeat(2, 1fr); grid-auto-rows: 56px; } }
+  @media (min-width: 1100px) { .srows { grid-template-columns: repeat(3, 1fr); } }
 </style>
 {% endblock %}
 
@@ -244,6 +291,22 @@
 <div class="banner p-unknown" style="margin-top:12px">Aucun collecteur n'a encore envoyé de données.</div>
 {% endif %}
 
+{# Vue simple : un feu et un nom par domaine, les plus graves en premier. Un appui ouvre le détail en mode expert. #}
+{% set doms = summary.categories|sort(attribute='category')|sort(attribute='severity', reverse=true) %}
+<section class="simple v-simple" style="--n: {{ [doms|length, 1]|max }}" aria-label="État par domaine">
+  <ul class="srows">
+  {% for c in doms %}
+    <li><button type="button" class="srow s-{{ c.status }}" data-cible="dom-{{ c.category }}" onclick="voirDetail(this.dataset.cible)"
+                aria-label="{{ c.category }} : {{ STATUT[c.status] }}. Voir le détail">
+      <span class="dot d-{{ c.status }}"></span>
+      <span class="nom">{{ c.category }}</span>
+      {% if c.status != 'ok' %}<span class="pill p-{{ c.status }}">{{ STATUT[c.status] }}</span>{% endif %}
+    </button></li>
+  {% endfor %}
+  </ul>
+</section>
+
+<div class="v-expert">
 {% if problems %}
 <section class="section" aria-labelledby="t-pb">
   <div class="section-head"><h2 id="t-pb">À traiter</h2><span class="count">{{ nb_pb }}</span></div>
@@ -320,6 +383,7 @@
   {% endfor %}
   </div>
 </section>
+</div>
 
 <script>
   // Ouvert/fermé et filtres gardés d'une actualisation à l'autre (et d'une visite à l'autre dans l'onglet).
@@ -371,6 +435,27 @@
       if (neuf) { document.querySelector('main').replaceWith(neuf); init(); }
     } catch (e) { /* réseau coupé : on garde l'affichage actuel */ }
   }
+  // ---- Bascule simple / expert --------------------------------------------------
+  function majBouton() {
+    const expert = document.documentElement.dataset.mode === 'expert';
+    const b = document.getElementById('mode-btn');
+    if (!b) return;
+    b.setAttribute('aria-pressed', expert);
+    document.getElementById('mode-lbl').textContent = expert ? 'Vue simple' : 'Mode expert';
+  }
+  function basculer(vers) {
+    const m = vers || (document.documentElement.dataset.mode === 'expert' ? 'simple' : 'expert');
+    document.documentElement.dataset.mode = m;
+    localStorage.setItem('supext-mode', m);
+    majBouton(); window.scrollTo(0, 0);
+  }
+  // Un appui sur un domaine de la vue simple ouvre ce domaine dans la vue expert.
+  function voirDetail(id) {
+    basculer('expert');
+    const d = document.querySelector('details.domain[data-id="' + CSS.escape(id) + '"]');
+    if (d) { d.open = true; setTimeout(() => d.scrollIntoView({ block: 'start' }), 30); }
+  }
+  majBouton();
   init();
   setInterval(rafraichir, 15000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) rafraichir(); });
