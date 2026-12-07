@@ -1,70 +1,124 @@
 {% extends "base.html" %}
 {% block title %}Supext – Règle d'envoi SMS{% endblock %}
+
+{% block actions %}
+<a class="iconbtn" href="/parametres#regles" aria-label="Retour aux paramètres">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+  <span>Paramètres</span>
+</a>
+{% endblock %}
+
+{% block style %}
+<style>
+  .page-title { font-size: 24px; font-weight: 750; margin: 4px 2px 14px; }
+  .form-card { max-width: 760px; margin: 0 auto; }
+  .fs { border: 0; margin: 0; padding: 18px 0; border-top: 1px solid var(--line); }
+  .fs:first-of-type { border-top: 0; padding-top: 0; }
+  .fs legend { font-size: 16px; font-weight: 700; padding: 0; margin-bottom: 10px; float: left; width: 100%; }
+  .fs legend + * { clear: both; }
+  .opt { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line);
+         border-radius: var(--radius-sm); background: var(--surface-2); cursor: pointer; }
+  .opt + .opt { margin-top: 8px; }
+  .opt:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+  .opt input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--accent); }
+  .opt .t { font-weight: 650; } .opt .d { display: block; font-size: 13px; color: var(--muted); }
+  .opts-grid { display: grid; gap: 8px; }
+  .opts-grid .opt + .opt { margin-top: 0; }
+  @media (min-width: 620px) { .opts-grid { grid-template-columns: 1fr 1fr; } }
+  .cat { margin: 14px 0 8px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  #liste.off { opacity: .45; pointer-events: none; }
+  .switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .submitbar { position: sticky; bottom: 0; margin: 18px -16px -16px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+               background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(8px);
+               border-top: 1px solid var(--line); border-radius: 0 0 var(--radius) var(--radius); display: flex; gap: 10px; }
+  @media (min-width: 720px) { .submitbar { margin: 18px -22px -20px; padding: 14px 22px; } }
+</style>
+{% endblock %}
+
 {% block content %}
-<p><a href="/parametres#regles">← Retour aux paramètres</a></p>
-<form method="post" action="/parametres/regles/enregistrer" class="card">
-  <h2>{{ 'Modifier la règle' if rule.id else 'Nouvelle règle' }}</h2>
+<div class="form-card">
+<h1 class="page-title">{{ 'Modifier la règle' if rule.id else 'Nouvelle règle' }}</h1>
+<form method="post" action="/parametres/regles/enregistrer" class="card card-pad">
   <input type="hidden" name="rid" value="{{ rule.id or '' }}">
 
-  <dl class="kv" style="grid-template-columns: 190px 1fr; gap: 12px 16px; font-size: 14px; color: var(--text)">
-    <dt>Nom</dt>
-    <dd><input name="name" value="{{ rule.name }}" required placeholder="Ex. Réseau - astreinte" style="width:320px"></dd>
+  <fieldset class="fs">
+    <legend>Général</legend>
+    <label class="lbl" for="r-name">Nom de la règle</label>
+    <input class="field" id="r-name" name="name" value="{{ rule.name }}" required placeholder="Ex. Réseau – astreinte" autocomplete="off">
+    <label class="opt" style="margin-top:12px">
+      <input type="checkbox" name="active" value="true" {% if rule.active %}checked{% endif %}>
+      <span><span class="t">Règle active</span><span class="d">Décochée, la règle est conservée mais n'envoie rien.</span></span>
+    </label>
+  </fieldset>
 
-    <dt>Règle active</dt>
-    <dd><label><input type="checkbox" name="active" value="true" {% if rule.active %}checked{% endif %}> envoyer les SMS</label></dd>
-
-    <dt>Déclencher quand</dt>
-    <dd>
-      <select name="min_status" style="padding:5px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--text)">
-        {% for value, label in seuils.items() %}
-        <option value="{{ value }}" {% if rule.min_status == value %}selected{% endif %}>{{ label }}</option>
-        {% endfor %}
-      </select>
-    </dd>
-
-    <dt>Depuis au moins</dt>
-    <dd><input type="number" name="for_minutes" min="0" step="1" value="{{ (rule.for_minutes or 0)|int }}" style="width:80px"> minute(s)
-      <span class="muted">(0 = immédiat ; quelques minutes évitent les SMS sur une micro-coupure)</span></dd>
-
-    <dt>Retour à la normale</dt>
-    <dd><label><input type="checkbox" name="notify_recovery" value="true" {% if rule.notify_recovery %}checked{% endif %}>
-      envoyer un SMS quand l'indicateur redevient vert</label></dd>
-
-    <dt>Personnes à prévenir</dt>
-    <dd>
-      {% for c in contacts %}
-        <label style="display:block"><input type="checkbox" name="contacts" value="{{ c.id }}"
-          {% if c.id in (rule.contact_ids or []) %}checked{% endif %}> {{ c.name }} <span class="muted">{{ c.phone }}</span></label>
-      {% else %}
-        <span class="muted">Aucune personne : ajoutez-en d'abord dans <a href="/parametres#personnes">Personnes à prévenir</a>.</span>
+  <fieldset class="fs">
+    <legend>Déclenchement</legend>
+    <label class="lbl" for="r-seuil">Envoyer un SMS quand l'indicateur…</label>
+    <select class="field" id="r-seuil" name="min_status">
+      {% for value, label in seuils.items() %}
+      <option value="{{ value }}" {% if rule.min_status == value %}selected{% endif %}>{{ label }}</option>
       {% endfor %}
-    </dd>
+    </select>
+    <label class="lbl" for="r-min" style="margin-top:14px">…depuis au moins (minutes)</label>
+    <input class="field num" id="r-min" type="number" name="for_minutes" min="0" step="1" inputmode="numeric"
+           value="{{ (rule.for_minutes or 0)|int }}" style="max-width:140px">
+    <p class="hint">0 = immédiat. Quelques minutes évitent un SMS sur une micro-coupure.</p>
+    <label class="opt" style="margin-top:12px">
+      <input type="checkbox" name="notify_recovery" value="true" {% if rule.notify_recovery %}checked{% endif %}>
+      <span><span class="t">Prévenir du retour à la normale</span><span class="d">Un SMS quand l'indicateur redevient vert.</span></span>
+    </label>
+  </fieldset>
 
-    <dt>Indicateurs</dt>
-    <dd>
-      <label style="display:block;font-weight:600"><input type="checkbox" name="all_checks" value="true" id="all_checks"
-        {% if rule.all_checks %}checked{% endif %}> Tous les indicateurs (règle globale, y compris ceux ajoutés plus tard)</label>
-      <div id="liste" style="margin-top:8px">
-        {% for cat, items in by_cat.items() %}
-          <div style="margin:6px 0 2px;font-weight:600">{{ cat }}</div>
-          {% for c in items %}{% set k = c.source ~ '/' ~ c.key %}
-            <label style="display:block;margin-left:12px"><input type="checkbox" name="checks" value="{{ k }}"
-              {% if k in (rule.checks or []) %}checked{% endif %}> {{ c.name }}
-              <span class="pill p-{{ c.status }}">{{ status_fr[c.status] }}</span></label>
-          {% endfor %}
-        {% else %}
-          <span class="muted">Aucun indicateur reçu pour l'instant.</span>
+  <fieldset class="fs">
+    <legend>Personnes à prévenir</legend>
+    {% if contacts %}
+    <div class="opts-grid">
+      {% for c in contacts %}
+      <label class="opt">
+        <input type="checkbox" name="contacts" value="{{ c.id }}" {% if c.id in (rule.contact_ids or []) %}checked{% endif %}>
+        <span><span class="t">{{ c.name }}</span><span class="d num">{{ c.phone }}</span></span>
+      </label>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="muted">Aucune personne : ajoutez-en d'abord dans <a href="/parametres#personnes">Personnes à prévenir</a>.</p>
+    {% endif %}
+  </fieldset>
+
+  <fieldset class="fs">
+    <legend>Indicateurs surveillés</legend>
+    <label class="opt">
+      <input type="checkbox" name="all_checks" value="true" id="all_checks" {% if rule.all_checks %}checked{% endif %}>
+      <span><span class="t">Tous les indicateurs</span><span class="d">Règle globale, y compris les indicateurs ajoutés plus tard.</span></span>
+    </label>
+    <div id="liste">
+      {% for cat, items in by_cat.items() %}
+        <div class="cat">{{ cat }}</div>
+        <div class="opts-grid">
+        {% for c in items %}{% set k = c.source ~ '/' ~ c.key %}
+          <label class="opt">
+            <input type="checkbox" name="checks" value="{{ k }}" {% if k in (rule.checks or []) %}checked{% endif %}>
+            <span><span class="t">{{ c.name }}</span>
+              <span class="d"><span class="pill p-{{ c.status }}" style="margin-top:4px">{{ status_fr[c.status]|capitalize }}</span></span></span>
+          </label>
         {% endfor %}
-      </div>
-    </dd>
-  </dl>
-  <p></p>
-  <button class="primary" type="submit">Enregistrer</button>
+        </div>
+      {% else %}
+        <p class="muted">Aucun indicateur reçu pour l'instant.</p>
+      {% endfor %}
+    </div>
+  </fieldset>
+
+  <div class="submitbar">
+    <button class="btn primary" type="submit" style="flex:1">Enregistrer la règle</button>
+    <a class="btn" href="/parametres#regles">Annuler</a>
+  </div>
 </form>
+</div>
 <script>
-  // La liste détaillée est inutile quand la règle couvre tous les indicateurs.
+  // Une règle globale rend la liste détaillée inutile.
   const all = document.getElementById('all_checks'), liste = document.getElementById('liste');
-  const maj = () => { liste.style.opacity = all.checked ? .4 : 1;
+  const maj = () => { liste.classList.toggle('off', all.checked);
     liste.querySelectorAll('input').forEach(i => i.disabled = all.checked); };
   all.addEventListener('change', maj); maj();
 </script>

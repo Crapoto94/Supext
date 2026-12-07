@@ -56,7 +56,7 @@ def test_ingest_et_historique(client):
 def test_dashboard_s_affiche(client):
     client.post("/api/v1/ingest", json=payload(Status.CRITICAL), headers=AUTH)
     html = client.get("/").text
-    assert "Sauvegarde AD" in html and "CRITIQUE" in html
+    assert "Sauvegarde AD" in html and "Critique" in html and "Incident en cours" in html
 
 
 def test_dashboard_listes_detaillees(client):
@@ -70,10 +70,10 @@ def test_dashboard_listes_detaillees(client):
                     status=Status.CRITICAL, message="2/3", details={"apis_total": 3, "apis": apis})])
     client.post("/api/v1/ingest", json=p.model_dump(mode="json"), headers=AUTH)
     html = client.get("/").text
-    assert "Applications vibecodées (2)" in html and "API externes du hub (1)" in html
-    assert "dont 1 en anomalie" in html
+    assert "Applications vibecodées · 2" in html and "API externes du hub · 1" in html
+    assert "1 en anomalie" in html
     assert html.index("Alpha") < html.index("Zeta")          # anomalie en tête
-    assert "01/07 12:00:00" in html                            # 10:00 UTC = 12:00 à Paris (été)
+    assert ">12:00<" in html                                     # 10:00 UTC = 12:00 à Paris (été)
 
 
 # -- Règles et escalade --------------------------------------------------------
@@ -247,7 +247,7 @@ def test_tuile_affiche_compteur(client):
     summary = client.get("/api/v1/summary").json()
     assert summary["categories"][0]["compteurs"] == {"switchs": {"ok": 195, "total": 197}}
     html = client.get("/").text
-    assert "195/197" in html and "École A" in html and "heure de Paris" in html
+    assert '195<span class="of">/197' in html and "École A" in html and "1 en défaut" not in html
 
 
 def test_jeton_vide_refuse(dispatcher):

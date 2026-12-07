@@ -1,16 +1,153 @@
 {% extends "base.html" %}
 {% block title %}Supext – Paramètres{% endblock %}
-{% block meta %}
-  <form method="post" action="/parametres/logout" class="inline"><button type="submit">Se déconnecter</button></form>
-{% endblock %}
-{% block content %}
-{% if ok %}<div class="banner p-ok">{{ ok }}</div>{% endif %}
-{% if err %}<div class="banner p-critical">{{ err }}</div>{% endif %}
 
-<div class="card">
-  <h2>SMS</h2>
-  <dl class="kv">
-    <dt>Fournisseur</dt><dd>{{ sms.provider }}{% if sms.provider == 'console' %} (aucun envoi réel){% endif %}</dd>
+{% block actions %}
+<a class="iconbtn" href="/" aria-label="Tableau de bord">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+  <span class="hide-xs">Tableau de bord</span>
+</a>
+<form method="post" action="/parametres/logout" style="margin:0">
+  <button class="iconbtn" type="submit" aria-label="Se déconnecter">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+    <span class="hide-xs">Déconnexion</span>
+  </button>
+</form>
+{% endblock %}
+
+{% block style %}
+<style>
+  .page-title { font-size: 24px; font-weight: 750; margin: 4px 2px 12px; }
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 6px; margin: 0 -2px 6px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chips a { flex: none; padding: 7px 14px; border-radius: 99px; background: var(--surface); border: 1px solid var(--line);
+             color: var(--text-2); font-size: 14px; font-weight: 600; }
+  .chips a:hover { text-decoration: none; border-color: var(--line-strong); color: var(--text); }
+  .block { margin-top: 16px; scroll-margin-top: 72px; }
+  .block > header { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+  .block > header h2 { font-size: 18px; flex: 1; }
+  .lead { margin: 4px 0 14px; color: var(--text-2); font-size: 14.5px; }
+  .facts { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0 0 16px; font-size: 15px; }
+  .facts dt { color: var(--muted); } .facts dd { margin: 0; overflow-wrap: anywhere; }
+  .sep { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
+  .items { list-style: none; margin: 0 0 14px; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+  .items > li { padding: 12px 14px; }
+  .items > li + li { border-top: 1px solid var(--line); }
+  .item-top { display: flex; align-items: center; gap: 10px; }
+  .item-top .grow { flex: 1; min-width: 0; }
+  .item-name { font-weight: 650; font-size: 15.5px; overflow-wrap: anywhere; }
+  .item-sub { font-size: 13.5px; color: var(--muted); }
+  .edit > summary { list-style: none; cursor: pointer; }
+  .edit > summary::-webkit-details-marker { display: none; }
+  .edit[open] > summary { margin-bottom: 10px; }
+  .rule-lines { margin: 10px 0 12px; display: grid; gap: 6px; font-size: 14.5px; }
+  .rule-lines div { display: grid; grid-template-columns: 88px 1fr; gap: 10px; }
+  .rule-lines span:first-child { color: var(--muted); }
+  .toggle { border: 0; background: none; padding: 0; cursor: pointer; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .actions form { margin: 0; }
+  .log { display: grid; gap: 2px; }
+  .log .item-sub { display: flex; gap: 8px; flex-wrap: wrap; }
+  .err { color: var(--critical); font-size: 13px; overflow-wrap: anywhere; }
+  .yaml summary { cursor: pointer; font-weight: 650; }
+  .yaml h3 { font-size: 15px; margin: 16px 0 8px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<h1 class="page-title">Paramètres</h1>
+<nav class="chips" aria-label="Sections">
+  <a href="#regles">Règles SMS</a><a href="#personnes">Personnes</a><a href="#sms">SMS</a><a href="#envois">Derniers envois</a><a href="#canaux">Autres canaux</a>
+</nav>
+
+{% if ok %}<div class="banner p-ok" role="status">{{ ok }}</div>{% endif %}
+{% if err %}<div class="banner p-critical" role="alert">{{ err }}</div>{% endif %}
+
+{# ---- Règles ------------------------------------------------------------ #}
+<section class="card card-pad block" id="regles">
+  <header><h2>Règles d'envoi SMS</h2></header>
+  <p class="lead">Un SMS part aux personnes choisies quand un indicateur suivi passe sous le seuil,
+    puis un second quand il redevient vert.</p>
+  {% if rules %}
+  <ul class="items">
+    {% for r in rules %}
+    <li>
+      <div class="item-top">
+        <div class="grow"><a class="item-name" href="/parametres/regles/{{ r.id }}">{{ r.name }}</a></div>
+        <form method="post" action="/parametres/regles/{{ r.id }}/activer" style="margin:0">
+          <button class="toggle" type="submit" title="Cliquer pour {{ 'désactiver' if r.active else 'activer' }}">
+            <span class="pill {{ 'p-ok' if r.active else 'p-unknown' }}">{{ 'Active' if r.active else 'Inactive' }}</span>
+          </button>
+        </form>
+      </div>
+      <div class="rule-lines">
+        <div><span>Surveille</span><span>
+          {% if r.all_checks %}<strong>Tous les indicateurs</strong>
+          {% else %}{% for k in r.checks %}{{ check_names.get(k, k) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</span></div>
+        <div><span>Quand</span><span>l'indicateur {{ seuils[r.min_status] }}{% if r.for_minutes %}, depuis {{ r.for_minutes|int }} min{% endif %}</span></div>
+        <div><span>Prévient</span><span>
+          {% for i in r.contact_ids if i in contacts_by_id %}{{ contacts_by_id[i].name }}{% if not loop.last %}, {% endif %}
+          {% else %}<span class="pill p-warning">personne</span>{% endfor %}</span></div>
+      </div>
+      <div class="actions">
+        <a class="btn sm" href="/parametres/regles/{{ r.id }}">Modifier</a>
+        <form method="post" action="/parametres/regles/{{ r.id }}/tester"
+              onsubmit="return confirm('Envoyer un vrai SMS de test aux personnes de cette règle ?')">
+          <button class="btn sm" type="submit">Tester</button>
+        </form>
+        <form method="post" action="/parametres/regles/{{ r.id }}/supprimer"
+              onsubmit="return confirm('Supprimer la règle {{ r.name|e }} ?')">
+          <button class="btn sm ghost danger" type="submit">Supprimer</button>
+        </form>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="muted">Aucune règle pour l'instant.</p>{% endif %}
+  <a class="btn primary" href="/parametres/regles/nouvelle">+ Nouvelle règle</a>
+</section>
+
+{# ---- Personnes ---------------------------------------------------------- #}
+<section class="card card-pad block" id="personnes">
+  <header><h2>Personnes à prévenir</h2></header>
+  {% if contacts %}
+  <ul class="items">
+    {% for c in contacts %}
+    <li>
+      <details class="edit">
+        <summary class="item-top">
+          <div class="grow"><div class="item-name">{{ c.name }}</div><div class="item-sub num">{{ c.phone }}</div></div>
+          <span class="btn sm">Modifier</span>
+        </summary>
+        <form method="post" action="/parametres/personnes/{{ c.id }}/modifier" class="stack">
+          <input class="field" name="name" value="{{ c.name }}" required aria-label="Nom" autocomplete="off">
+          <input class="field" name="phone" value="{{ c.phone }}" required aria-label="Téléphone" inputmode="tel" autocomplete="off">
+          <div class="actions">
+            <button class="btn primary sm" type="submit">Enregistrer</button>
+            <button class="btn sm ghost danger" type="submit" formaction="/parametres/personnes/{{ c.id }}/supprimer"
+                    formnovalidate onclick="return confirm('Supprimer {{ c.name|e }} ? Elle sera retirée des règles.')">Supprimer</button>
+          </div>
+        </form>
+      </details>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="muted">Aucune personne pour l'instant.</p>{% endif %}
+  <form method="post" action="/parametres/personnes" class="stack">
+    <label class="lbl" for="np-name" style="margin:0">Ajouter une personne</label>
+    <div class="row">
+      <input class="field grow" id="np-name" name="name" placeholder="Prénom Nom" required autocomplete="off">
+      <input class="field grow" name="phone" placeholder="06 12 34 56 78" required inputmode="tel" aria-label="Téléphone" autocomplete="off">
+      <button class="btn primary" type="submit">Ajouter</button>
+    </div>
+  </form>
+</section>
+
+{# ---- SMS ------------------------------------------------------------------ #}
+<section class="card card-pad block" id="sms">
+  <header><h2>Envoi de SMS</h2>
+    <span class="pill {{ 'p-unknown' if sms.provider == 'console' else 'p-ok' }}">{{ sms.provider }}</span></header>
+  <dl class="facts" style="margin-top:12px">
+    {% if sms.provider == 'console' %}<dt>Mode</dt><dd>aucun envoi réel (journal seulement)</dd>{% endif %}
     {% if sms.provider == 'frizbi' %}
       <dt>API</dt><dd>{{ sms.api_url }}</dd>
       <dt>Identifiant</dt><dd>{{ 'défini' if sms.login else 'manquant' }}</dd>
@@ -18,150 +155,69 @@
     {% endif %}
     <dt>Émetteur</dt><dd>{{ sms.sender or '—' }}</dd>
   </dl>
-  <p></p>
-  <form method="post" action="/parametres/sms/test-connexion" class="inline">
-    <button type="submit">Tester la connexion à l'API</button>
-    <span class="muted">Vérifie les identifiants, sans envoyer de SMS.</span>
+  <form method="post" action="/parametres/sms/test-connexion">
+    <button class="btn" type="submit">Tester la connexion à l'API</button>
+    <p class="hint">Vérifie les identifiants, sans envoyer de SMS.</p>
   </form>
-  <p></p>
-  <form method="post" action="/parametres/sms/test-envoi" class="inline"
+  <hr class="sep">
+  <form method="post" action="/parametres/sms/test-envoi" class="stack"
         onsubmit="return confirm('Envoyer un vrai SMS au ' + this.mobile.value + ' ?')">
-    <input name="mobile" placeholder="06 12 34 56 78" required style="width:160px">
-    <input name="message" value="Test Supext : l'envoi de SMS fonctionne." maxlength="300" style="width:340px">
-    <button class="primary" type="submit">Envoyer un SMS de test</button>
+    <label class="lbl" for="t-mobile" style="margin:0">Envoyer un SMS de test</label>
+    <input class="field" id="t-mobile" name="mobile" placeholder="06 12 34 56 78" required inputmode="tel" autocomplete="off">
+    <input class="field" name="message" value="Test Supext : l'envoi de SMS fonctionne." maxlength="300" aria-label="Message">
+    <div><button class="btn primary" type="submit">Envoyer le SMS</button></div>
   </form>
-</div>
+</section>
 
-<div class="card">
-  <h2>Autres canaux</h2>
-  <dl class="kv">
+{# ---- Journal ---------------------------------------------------------------- #}
+<section class="card card-pad block" id="envois">
+  <header><h2>Derniers envois</h2></header>
+  {% if logs %}
+  <ul class="items" style="margin-top:12px">
+    {% for l in logs %}
+    <li class="log">
+      <div class="item-top">
+        <span class="dot d-{{ 'ok' if l.ok else 'critical' }}"></span>
+        <div class="grow item-name" style="font-size:15px">{{ l.subject }}</div>
+      </div>
+      <div class="item-sub"><span class="num">{{ l.at|paris('%d/%m %H:%M') }}</span><span>{{ l.channel }}</span><span class="num">{{ l.target }}</span></div>
+      {% if l.error %}<div class="err">{{ l.error }}</div>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="muted">Aucun envoi.</p>{% endif %}
+</section>
+
+{# ---- Autres canaux et configuration du fichier ------------------------------ #}
+<section class="card card-pad block" id="canaux">
+  <header><h2>Autres canaux</h2></header>
+  <dl class="facts" style="margin-top:12px">
     <dt>Mail (SMTP)</dt><dd>{{ 'configuré' if email_configured else 'non configuré' }}</dd>
     <dt>Teams</dt><dd>{{ settings.groups.values()|selectattr('teams_webhook')|list|length }} groupe(s) avec webhook</dd>
   </dl>
-</div>
-
-<div class="card" id="personnes">
-  <h2>Personnes à prévenir</h2>
-  {% if contacts %}
-  <table>
-    <tr><th>Nom</th><th>Téléphone</th><th></th></tr>
-    {% for c in contacts %}
-    <tr>
-      <td colspan="2">
-        <form method="post" action="/parametres/personnes/{{ c.id }}/modifier" class="inline">
-          <input name="name" value="{{ c.name }}" required style="width:220px">
-          <input name="phone" value="{{ c.phone }}" required style="width:150px">
-          <button type="submit">Enregistrer</button>
-        </form>
-      </td>
-      <td>
-        <form method="post" action="/parametres/personnes/{{ c.id }}/supprimer"
-              onsubmit="return confirm('Supprimer {{ c.name|e }} ? Elle sera retirée des règles.')">
-          <button type="submit">Supprimer</button>
-        </form>
-      </td>
-    </tr>
-    {% endfor %}
-  </table>
-  <p></p>
-  {% else %}<p class="muted">Aucune personne pour l'instant.</p>{% endif %}
-  <form method="post" action="/parametres/personnes" class="inline">
-    <input name="name" placeholder="Prénom Nom" required style="width:220px">
-    <input name="phone" placeholder="06 12 34 56 78" required style="width:150px">
-    <button class="primary" type="submit">Ajouter</button>
-  </form>
-</div>
-
-<div class="card" id="regles">
-  <h2>Règles d'envoi SMS</h2>
-  <p class="muted">Un SMS part aux personnes choisies quand un indicateur suivi passe sous le seuil,
-    puis un SMS de rétablissement quand il redevient vert.</p>
-  {% if rules %}
-  <table>
-    <tr><th>Règle</th><th>Indicateurs</th><th>Seuil</th><th>Personnes</th><th>État</th><th></th></tr>
-    {% for r in rules %}
-    <tr>
-      <td><a href="/parametres/regles/{{ r.id }}">{{ r.name }}</a></td>
-      <td class="muted">
-        {% if r.all_checks %}<strong>Tous les indicateurs</strong>
-        {% else %}{% for k in r.checks %}{{ check_names.get(k, k) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
-      </td>
-      <td class="muted">{{ seuils[r.min_status] }}{% if r.for_minutes %}<br>depuis {{ r.for_minutes|int }} min{% endif %}</td>
-      <td class="muted">
-        {% for i in r.contact_ids if i in contacts_by_id %}{{ contacts_by_id[i].name }}{% if not loop.last %}, {% endif %}
-        {% else %}<span class="pill p-warning">aucune</span>{% endfor %}
-      </td>
-      <td>
-        <form method="post" action="/parametres/regles/{{ r.id }}/activer">
-          <button type="submit" title="Cliquer pour {{ 'désactiver' if r.active else 'activer' }}">
-            <span class="pill {{ 'p-ok' if r.active else 'p-unknown' }}">{{ 'Active' if r.active else 'Inactive' }}</span>
-          </button>
-        </form>
-      </td>
-      <td>
-        <form method="post" action="/parametres/regles/{{ r.id }}/tester" class="inline"
-              onsubmit="return confirm('Envoyer un vrai SMS de test aux personnes de cette règle ?')">
-          <button type="submit">Tester</button>
-        </form>
-        <form method="post" action="/parametres/regles/{{ r.id }}/supprimer" class="inline" style="margin-top:4px"
-              onsubmit="return confirm('Supprimer la règle {{ r.name|e }} ?')">
-          <button type="submit">Supprimer</button>
-        </form>
-      </td>
-    </tr>
-    {% endfor %}
-  </table>
-  <p></p>
-  {% else %}<p class="muted">Aucune règle pour l'instant.</p>{% endif %}
-  <a href="/parametres/regles/nouvelle"><button class="primary" type="button">Nouvelle règle</button></a>
-</div>
-
-<details class="card">
-  <summary>Configuration du fichier edge.yaml (lecture seule)</summary>
-  <h2>Contacts et groupes</h2>
-  <table>
-    <tr><th>Groupe</th><th>Membres</th><th>Teams</th></tr>
-    {% for name, g in settings.groups.items() %}
-    <tr>
-      <td>{{ name }}</td>
-      <td>{% for m in g.members %}{% set c = settings.contact(m) %}{{ c.name }}
-          <span class="muted">{{ c.email or '' }} {{ c.phone or '(pas de mobile)' }}</span>{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
-      <td class="muted">{{ 'oui' if g.teams_webhook else 'non' }}</td>
-    </tr>
-    {% endfor %}
-  </table>
-  <h2>Règles d'alerte</h2>
-  <table>
-    <tr><th>Règle</th><th>Déclenchement</th><th>Étapes</th></tr>
-    {% for r in settings.rules %}
-    <tr>
-      <td>{{ r.name }}</td>
-      <td class="muted">
-        {% for k in ['source', 'category', 'key', 'name'] if r.match[k] %}{{ k }} = {{ r.match[k] }} · {% endfor %}
-        à partir de « {{ r.match.min_status.value }} »{% if r.for_minutes %} pendant {{ r.for_minutes|int }} min{% endif %}
-      </td>
-      <td class="muted">{% for s in r.steps %}
-        {% if s.after_minutes %}après {{ s.after_minutes|int }} min{% else %}immédiat{% endif %} :
-        {{ s.groups|join(', ') }} par {{ s.channels|join(', ') }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
-    </tr>
-    {% endfor %}
-  </table>
-</details>
-
-<div class="card">
-  <h2>Derniers envois</h2>
-  {% if logs %}
-  <table>
-    <tr><th>Date</th><th>Canal</th><th>Destinataire</th><th>Objet</th><th>Résultat</th></tr>
-    {% for l in logs %}
-    <tr>
-      <td class="muted">{{ l.at|paris('%d/%m %H:%M:%S') }}</td><td>{{ l.channel }}</td><td>{{ l.target }}</td>
-      <td>{{ l.subject }}</td>
-      <td>{% if l.ok %}<span class="pill p-ok">OK</span>{% else %}<span class="pill p-critical">Échec</span>{% endif %}
-        {% if l.error %}<div class="muted">{{ l.error }}</div>{% endif %}</td>
-    </tr>
-    {% endfor %}
-  </table>
-  {% else %}<p class="muted">Aucun envoi.</p>{% endif %}
-</div>
+  <details class="yaml">
+    <summary>Configuration du fichier edge.yaml (lecture seule)</summary>
+    <h3>Groupes</h3>
+    <ul class="items">
+      {% for name, g in settings.groups.items() %}
+      <li><div class="item-name">{{ name }}{% if g.teams_webhook %} <span class="pill plain p-ok">Teams</span>{% endif %}</div>
+        <div class="item-sub">{% for m in g.members %}{% set c = settings.contact(m) %}{{ c.name }} ({{ c.phone or 'pas de mobile' }}){% if not loop.last %} · {% endif %}{% else %}aucun membre{% endfor %}</div></li>
+      {% endfor %}
+    </ul>
+    <h3>Règles d'alerte</h3>
+    <ul class="items">
+      {% for r in settings.rules %}
+      <li><div class="item-name">{{ r.name }}</div>
+        <div class="item-sub">
+          {% for k in ['source', 'category', 'key', 'name'] if r.match[k] %}{{ k }} = {{ r.match[k] }} · {% endfor %}
+          à partir de « {{ r.match.min_status.value }} »{% if r.for_minutes %} pendant {{ r.for_minutes|int }} min{% endif %}
+        </div>
+        <div class="item-sub">{% for s in r.steps %}
+          {% if s.after_minutes %}après {{ s.after_minutes|int }} min{% else %}immédiat{% endif %} :
+          {{ s.groups|join(', ') }} par {{ s.channels|join(', ') }}{% if not loop.last %} ; {% endif %}{% endfor %}</div></li>
+      {% else %}<li class="muted">Aucune règle dans le fichier.</li>
+      {% endfor %}
+    </ul>
+  </details>
+</section>
 {% endblock %}

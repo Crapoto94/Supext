@@ -1,161 +1,378 @@
 {% extends "base.html" %}
-{% block head %}<meta http-equiv="refresh" content="30">{% endblock %}
+{% block head %}<noscript><meta http-equiv="refresh" content="30"></noscript>{% endblock %}
 {% block title %}Supext – État du SI{% endblock %}
-{% block status %}<span class="pill p-{{ summary.status }}">{{ status_fr[summary.status] }}</span>{% endblock %}
-{% block meta %}Mis à jour le {{ now|paris }} (heure de Paris) · actualisation toutes les 30 s · {{ user }}{% endblock %}
 
-{% macro render_value(v) -%}
-  {%- if v is mapping -%}
-    {%- for k, x in v.items() if x is not none %}{{ k }} : {{ x }}{% if not loop.last %} · {% endif %}{% endfor -%}
-  {%- elif v is sameas true %}oui{% elif v is sameas false %}non
-  {%- else %}{{ v }}{% endif -%}
+{% block style %}
+<style>
+  /* ---- Bandeau d'état global ------------------------------------------ */
+  .hero { display: flex; gap: 16px; align-items: center; padding: 18px; position: relative; overflow: hidden; }
+  .hero::after { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px; background: var(--hero, var(--unknown)); }
+  .hero.s-ok { --hero: var(--ok); } .hero.s-warning { --hero: var(--warning); }
+  .hero.s-critical { --hero: var(--critical); } .hero.s-unknown { --hero: var(--unknown); }
+  .hero-icon { flex: none; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center;
+               background: color-mix(in srgb, var(--hero) 14%, transparent); color: var(--hero); }
+  .hero-icon svg { width: 28px; height: 28px; }
+  .hero h1 { font-size: 21px; font-weight: 750; }
+  .hero p { margin: 4px 0 0; color: var(--text-2); font-size: 14px; }
+  .live { display: inline-flex; align-items: center; gap: 6px; }
+  .live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); animation: pulse 2s infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { .live::before { animation: none; } }
+  @media (min-width: 720px) { .hero { padding: 22px 24px; } .hero h1 { font-size: 24px; } }
+
+  /* ---- Problèmes ------------------------------------------------------- */
+  .problems { display: grid; gap: 10px; }
+  @media (min-width: 900px) { .problems { grid-template-columns: 1fr 1fr; } }
+  .problem { padding: 14px 16px; border-left: 4px solid var(--unknown); }
+  .problem.s-critical { border-left-color: var(--critical); } .problem.s-warning { border-left-color: var(--warning); }
+  .problem-top { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; }
+  .problem h3 { font-size: 16px; }
+  .problem .msg { margin: 6px 0 8px; color: var(--text-2); font-size: 15px; }
+  .problem .when { font-size: 13px; color: var(--muted); }
+  .ack { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .ack .field { flex: 1 1 160px; min-height: 40px; padding: 8px 10px; font-size: 15px; }
+  .ack .btn { min-height: 40px; }
+  .acked { margin-top: 10px; font-size: 14px; color: var(--text-2); background: var(--surface-2); border-radius: var(--radius-sm); padding: 8px 10px; }
+
+  /* ---- Domaines -------------------------------------------------------- */
+  .domains { display: grid; gap: 12px; align-items: start; }
+  @media (min-width: 720px) { .domains { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (min-width: 1100px) { .domains { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .domain[open] { grid-column: 1 / -1; }
+  .domain > summary { list-style: none; cursor: pointer; padding: 16px; display: grid; gap: 10px; border-radius: var(--radius); }
+  .domain > summary::-webkit-details-marker { display: none; }
+  .domain > summary:hover { background: var(--surface-2); }
+  .domain > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .d-head { display: flex; align-items: center; gap: 10px; }
+  .d-head h3 { font-size: 16px; font-weight: 700; flex: 1; min-width: 0; }
+  .chev { flex: none; width: 20px; height: 20px; color: var(--muted); transition: transform .2s; }
+  .domain[open] .chev { transform: rotate(180deg); }
+  .d-figure { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .d-figure .big { font-size: 30px; font-weight: 750; letter-spacing: -.02em; line-height: 1; }
+  .d-figure .big .of { color: var(--muted); font-weight: 600; font-size: 20px; }
+  .d-figure .unit { color: var(--text-2); font-size: 14px; }
+  .d-figure .bad { font-size: 14px; font-weight: 650; }
+  .bar { height: 6px; border-radius: 99px; background: var(--unknown-soft); overflow: hidden; }
+  .bar > span { display: block; height: 100%; border-radius: 99px; background: var(--ok); }
+  .bar.s-warning > span { background: var(--warning); } .bar.s-critical > span { background: var(--critical); }
+  .d-sub { font-size: 14px; color: var(--text-2); }
+  .d-body { border-top: 1px solid var(--line); padding: 4px 16px 16px; }
+  @media (min-width: 720px) { .d-body { padding: 4px 22px 20px; } }
+
+  /* ---- Contrôle dans un domaine --------------------------------------- */
+  .check { padding: 14px 0; border-bottom: 1px dashed var(--line); }
+  .check:last-child { border-bottom: 0; padding-bottom: 0; }
+  .check-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .check-head h4 { margin: 0; font-size: 15px; font-weight: 700; flex: 1 1 auto; }
+  .check .msg { margin: 6px 0 0; font-size: 15px; color: var(--text-2); }
+  .check .when { margin-top: 4px; font-size: 13px; color: var(--muted); }
+  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin-top: 12px; }
+  .stat { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 8px 10px; }
+  .stat .v { font-size: 18px; font-weight: 700; }
+  .zeros { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+  .zeros::before { content: "✓ "; color: var(--ok); font-weight: 700; }
+  .stat .k { font-size: 12px; color: var(--muted); line-height: 1.3; }
+
+  /* ---- Listes (switchs, applications, API...) -------------------------- */
+  .list { margin-top: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+  .list > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 10px 12px; font-weight: 650; font-size: 15px; }
+  .list > summary::-webkit-details-marker { display: none; }
+  .list > summary .n { color: var(--muted); font-weight: 600; }
+  .list > summary .chev { margin-left: auto; width: 18px; height: 18px; }
+  .list[open] > summary { border-bottom: 1px solid var(--line); }
+  .list[open] > summary .chev { transform: rotate(180deg); }
+  .list .tools { padding: 10px 12px 0; }
+  .list .tools .field { min-height: 40px; padding: 8px 12px; }
+  .grp { padding: 12px 12px 4px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  .rows { list-style: none; margin: 0; padding: 4px 0; }
+  .rows li { display: flex; align-items: center; gap: 12px; padding: 9px 12px; }
+  .rows li + li { border-top: 1px solid var(--line); }
+  .rows li.ko { background: color-mix(in srgb, var(--critical-soft) 55%, transparent); }
+  .rows li.warn { background: color-mix(in srgb, var(--warning-soft) 55%, transparent); }
+  .r-main { flex: 1; min-width: 0; }
+  .r-title { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
+  .r-sub { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .r-side { flex: none; text-align: right; font-size: 12.5px; color: var(--muted); }
+  .r-side .etat { display: block; font-weight: 600; color: var(--text-2); }
+  .empty-filter { padding: 14px 12px; color: var(--muted); font-size: 14px; display: none; }
+
+  .tech { margin-top: 12px; font-size: 13px; }
+  .tech > summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+  .tech dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 0 0; color: var(--text-2); }
+  .tech dt { color: var(--muted); } .tech dd { margin: 0; overflow-wrap: anywhere; }
+</style>
+{% endblock %}
+
+{% set STATUT = {'ok': 'OK', 'warning': 'Avertissement', 'critical': 'Critique', 'unknown': 'Inconnu'} %}
+{% set ROW = {'vert': '', 'orange': 'warn', 'jaune': 'warn', 'rouge': 'ko', 'gris': ''} %}
+{# Champs déjà montrés ailleurs dans une ligne de liste. #}
+{% set ROW_SKIP = ['nom', 'feu', 'etat', 'groupe', 'derniere_remontee', 'derniere_mesure', 'site_code'] %}
+
+{% macro chevron() -%}
+<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
 {%- endmacro %}
 
 {% macro label(k) %}{{ LABELS.get(k) or k|replace('_', ' ')|capitalize }}{% endmacro %}
 
-{% macro cell(c, v) -%}
-  {%- if c == 'feu' and v in FEU_STATUS %}<span class="pill p-{{ FEU_STATUS[v] }}">{{ v }}</span>
-  {%- elif c == 'etat' and v is string %}{{ ETATS.get(v) or v|replace('_', ' ') }}
-  {%- elif v is string and v|length > 18 and v[4:5] == '-' and v[10:11] == 'T' %}{{ v|paris('%d/%m %H:%M:%S') }}
-  {%- elif c == 'alias' and v is mapping %}{{ v.values()|join(' · ') }}
-  {%- elif v is none %}<span class="muted">–</span>
-  {%- else %}{{ render_value(v) }}{% endif -%}
+{% macro value(k, v) -%}
+  {%- if v is sameas true %}oui{% elif v is sameas false %}non
+  {%- elif v is mapping %}{% for a, b in v.items() if b is not none %}{{ label(a) }} : {{ b }}{% if not loop.last %} · {% endif %}{% endfor %}
+  {%- elif v is string and v|length > 18 and v[4:5] == '-' and v[10:11] == 'T' %}{{ v|paris('%d/%m/%Y %H:%M') }}
+  {%- elif k == 'feu' %}{{ v }}
+  {%- else %}{{ v }}{% endif -%}
 {%- endmacro %}
 
-{# Liste d'éléments (switchs, applications, API...) : anomalies en tête, regroupée par « groupe » s'il existe. #}
-{% macro render_list(k, items) %}
-  {% set cols = [] %}
-  {% for it in items %}{% for c in it.keys() if c not in cols and c != 'groupe' %}{% set _ = cols.append(c) %}{% endfor %}{% endfor %}
-  {% if 'feu' in cols %}{% set _ = cols.remove('feu') %}{% set _ = cols.insert(0, 'feu') %}{% endif %}
-  {% set ko = items|selectattr('feu', 'defined')|rejectattr('feu', 'equalto', 'vert')|list %}
-  <details class="sub" data-id="liste-{{ k }}" {% if ko %}open{% endif %}>
-    <summary>{{ label(k) }} ({{ items|length }}{% if ko %}, dont {{ ko|length }} en anomalie{% endif %})</summary>
-    {% if items|length > 15 %}<input class="filtre" type="search" placeholder="Filtrer…" oninput="filtrer(this)">{% endif %}
-    {% set groupes = items|map(attribute='groupe')|select|unique|list if items[0].groupe is defined else [] %}
-    {% for g in (groupes or [none]) %}
-      {% set rows = items|selectattr('groupe', 'equalto', g)|list if g else items %}
-      {% if g %}<div class="groupe">{{ g }} ({{ rows|length }})</div>{% endif %}
-      <table>
-        <tr>{% for c in cols %}<th>{{ label(c) }}</th>{% endfor %}</tr>
-        {% for it in rows|list|sort(attribute='nom') %}{% if it.get('feu', 'vert') != 'vert' %}
-        <tr>{% for c in cols %}<td>{{ cell(c, it.get(c)) }}</td>{% endfor %}</tr>{% endif %}{% endfor %}
-        {% for it in rows|list|sort(attribute='nom') %}{% if it.get('feu', 'vert') == 'vert' %}
-        <tr>{% for c in cols %}<td>{{ cell(c, it.get(c)) }}</td>{% endfor %}</tr>{% endif %}{% endfor %}
-      </table>
+{# Une ligne de liste : point d'état, nom, informations secondaires, état et heure à droite. #}
+{% macro list_row(it) %}
+  {% if it is mapping %}
+    {% set feu = it.get('feu') %}
+    {% set quand = it.get('derniere_remontee') or it.get('derniere_mesure') %}
+    {% set extra = [] %}
+    {% for c, v in it.items() if c not in ROW_SKIP and v not in (none, '') %}
+      {% if c == 'alias' and v is mapping %}{% set _ = extra.append(v.values()|join(' · ')) %}
+      {% elif c == 'temps_ms' %}{% set _ = extra.append(v ~ ' ms') %}
+      {% elif v is not mapping %}{% set _ = extra.append(v) %}{% endif %}
     {% endfor %}
+    <li class="{{ ROW.get(feu, '') }}">
+      <span class="dot d-{{ FEU_STATUS.get(feu, 'unknown') }}" title="{{ feu or 'état inconnu' }}"></span>
+      <div class="r-main">
+        <div class="r-title">{{ it.get('nom') or it.values()|first }}</div>
+        {% if extra %}<div class="r-sub">{{ extra|unique|join(' · ') }}</div>{% endif %}
+      </div>
+      <div class="r-side">
+        {% if it.get('etat') %}<span class="etat">{{ ETATS.get(it.etat) or it.etat|replace('_', ' ') }}</span>{% endif %}
+        {% if quand %}<span class="num">{{ quand|paris('%H:%M') }}</span>{% endif %}
+      </div>
+    </li>
+  {% else %}
+    <li><span class="dot"></span><div class="r-main"><div class="r-title">{{ it }}</div></div></li>
+  {% endif %}
+{% endmacro %}
+
+{% macro render_list(k, items, cle) %}
+  {% set ko = [] %}{% for it in items if it is mapping and it.get('feu') not in (none, 'vert') %}{% set _ = ko.append(it) %}{% endfor %}
+  {% set mappings = items|select('mapping')|list %}
+  <details class="list" data-id="{{ cle }}-{{ k }}" {% if ko and items|length <= 30 %}open{% endif %}>
+    <summary>
+      <span>{{ label(k) }}</span><span class="n num">{{ items|length }}</span>
+      {% if ko %}<span class="pill p-critical">{{ ko|length }} en anomalie</span>{% endif %}
+      {{ chevron() }}
+    </summary>
+    {% if items|length > 12 %}
+    <div class="tools"><input class="field filtre" type="search" placeholder="Rechercher dans {{ items|length }} éléments…"
+         aria-label="Filtrer la liste {{ label(k) }}" data-id="{{ cle }}-{{ k }}" oninput="filtrer(this)"></div>
+    {% endif %}
+    {% set groupes = mappings|map(attribute='groupe')|select|unique|list if mappings and mappings[0].groupe is defined else [] %}
+    {% for g in (groupes or [none]) %}
+      {% set rows = mappings|selectattr('groupe', 'equalto', g)|list if g else items %}
+      {% if g %}<div class="grp">{{ g }} · {{ rows|length }}</div>{% endif %}
+      <ul class="rows">
+        {# Anomalies d'abord, puis le reste par ordre alphabétique. #}
+        {% for it in rows if it is mapping and it.get('feu') not in (none, 'vert') %}{{ list_row(it) }}{% endfor %}
+        {% for it in (rows|select('mapping')|list|sort(attribute='nom') if rows and rows[0] is mapping and rows[0].nom is defined else rows) if not (it is mapping and it.get('feu') not in (none, 'vert')) %}{{ list_row(it) }}{% endfor %}
+      </ul>
+    {% endfor %}
+    <div class="empty-filter">Aucun élément ne correspond.</div>
   </details>
 {% endmacro %}
 
-{# Affiche les détails d'un contrôle ; les listes d'objets (switchs, applications, sondes...) se déroulent. #}
-{% macro render_details(d) %}
-  {% set lists = [] %}
-  <dl class="kv">
+{# Détail d'un contrôle : chiffres clés, listes dépliables, puis informations techniques repliées. #}
+{% macro render_details(d, cle) %}
+  {% set stats = [] %}{% set lists = [] %}{% set tech = [] %}
   {% for k, v in d.items() if not k.startswith('_') and v is not none %}
-    {% if v is iterable and v is not string and v is not mapping %}
-      {% if v and v[0] is mapping %}{% set _ = lists.append((k, v)) %}
-      {% else %}<dt>{{ label(k) }}</dt><dd>{{ v|join(', ') if v else 'aucun' }}</dd>{% endif %}
-    {% else %}<dt>{{ label(k) }}</dt><dd>{{ cell(k, v) }}</dd>{% endif %}
+    {% if v is number and v is not sameas true and v is not sameas false %}{% set _ = stats.append((k, v)) %}
+    {% elif v is iterable and v is not string and v is not mapping %}
+      {% if v %}{% set _ = lists.append((k, v)) %}{% endif %}
+    {% else %}{% set _ = tech.append((k, v)) %}{% endif %}
   {% endfor %}
-  </dl>
-  {% for k, items in lists %}{{ render_list(k, items) }}{% endfor %}
+  {% set nonzero = stats|rejectattr(1, 'equalto', 0)|list %}
+  {% set zeros = stats|selectattr(1, 'equalto', 0)|list %}
+  {% if nonzero %}
+  <div class="stats">
+    {% for k, v in nonzero %}
+    <div class="stat"><div class="v num">{{ v }}</div><div class="k">{{ label(k) }}</div></div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if zeros %}
+  <p class="zeros">À zéro : {% for k, v in zeros %}{% set l = label(k)|string %}{{ (l[:1]|lower if l[1:2] == l[1:2]|lower else l[:1]) ~ l[1:] }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+  {% endif %}
+  {% for k, items in lists %}{{ render_list(k, items, cle) }}{% endfor %}
+  {% if tech %}
+  <details class="tech" data-id="{{ cle }}-tech">
+    <summary>Informations techniques</summary>
+    <dl>{% for k, v in tech %}<dt>{{ label(k) }}</dt><dd>{{ value(k, v) }}</dd>{% endfor %}</dl>
+  </details>
+  {% endif %}
 {% endmacro %}
 
 {% block content %}
-{% for core in summary.cores %}
-  {% if core.age_s > heartbeat_timeout %}
-  <div class="banner p-critical">
-    Plus de nouvelles du Core « {{ core.core_id }} » depuis {{ core.age }} : les états affichés sont le dernier état connu.
-  </div>
-  {% endif %}
-{% else %}
-  <div class="banner p-unknown">Aucun Core n'a encore envoyé de données.</div>
-{% endfor %}
+{% set nb_pb = problems|length %}
+{% set stale = summary.cores|selectattr('age_s', 'gt', heartbeat_timeout)|list %}
 
-<div class="tiles">
-{% for c in summary.categories %}
-  <a class="tile s-{{ c.status }}" href="#cat-{{ loop.index }}">
-    <h3>{{ c.category }}</h3>
-    <span class="pill p-{{ c.status }}">{{ status_fr[c.status] }}</span>
-    {% for unite, agg in c.compteurs.items() %}
-      <div class="big">{{ agg.ok }}/{{ agg.total }}</div>
-      <div class="counts">{{ unite }} OK{% if agg.total - agg.ok %} · {{ agg.total - agg.ok }} en défaut{% endif %}</div>
+<section class="card hero s-{{ summary.status }}" aria-live="polite">
+  <div class="hero-icon" aria-hidden="true">
+    {% if summary.status == 'ok' %}
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+    {% elif summary.status == 'unknown' %}
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
     {% else %}
-      <div class="counts">
-        {{ c.total }} contrôle(s)
-        {% if c.counts.critical %}· {{ c.counts.critical }} critique(s){% endif %}
-        {% if c.counts.warning %}· {{ c.counts.warning }} avert.{% endif %}
-        {% if c.counts.unknown %}· {{ c.counts.unknown }} inconnu(s){% endif %}
-      </div>
-    {% endfor %}
-  </a>
-{% endfor %}
-</div>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v5"/><path d="M12 16.5h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+    {% endif %}
+  </div>
+  <div>
+    <h1>
+      {% if not summary.categories %}En attente des premières données
+      {% elif summary.status == 'ok' %}Tout fonctionne normalement
+      {% elif summary.status == 'critical' %}Incident en cours
+      {% elif summary.status == 'warning' %}Point{{ 's' if nb_pb > 1 }} d'attention
+      {% else %}État partiellement inconnu{% endif %}
+    </h1>
+    <p>
+      {% if nb_pb %}<strong>{{ nb_pb }} problème{{ 's' if nb_pb > 1 }}</strong> · {% endif %}{{ summary.categories|length }} domaines surveillés<br>
+      <span class="live">Mis à jour à <span class="num">{{ now|paris('%H:%M:%S') }}</span></span>
+    </p>
+  </div>
+</section>
 
-<h2>Problèmes en cours ({{ problems|length }})</h2>
-{% if problems %}
-<table>
-  <tr><th>État</th><th>Contrôle</th><th>Message</th><th>Depuis</th><th>Vu il y a</th><th>Acquittement</th></tr>
-  {% for p in problems %}
-  <tr>
-    <td><span class="pill p-{{ p.status }}">{{ status_fr[p.status] }}</span></td>
-    <td>{{ p.name }}<div class="muted">{{ p.category }} · {{ p.source }}</div></td>
-    <td>{{ p.message }}</td>
-    <td class="muted">{{ p.since }}<br>{{ p.since_dt|paris('%d/%m %H:%M') }}</td>
-    <td class="muted">{{ p.age }}</td>
-    <td>
-      {% if p.ack_by %}
-        <span class="muted">Pris en charge par {{ p.ack_by }}{% if p.ack_comment %} : {{ p.ack_comment }}{% endif %}</span>
-      {% else %}
-        <form class="inline" method="post" action="/ui/ack">
-          <input type="hidden" name="source" value="{{ p.source }}">
-          <input type="hidden" name="key" value="{{ p.key }}">
-          <input name="comment" placeholder="Commentaire" style="width:140px">
-          <button type="submit">Je m'en occupe</button>
-        </form>
-      {% endif %}
-    </td>
-  </tr>
-  {% endfor %}
-</table>
-{% else %}
-<p class="muted">Aucun problème.</p>
+{% for core in stale %}
+<div class="banner p-critical" role="alert" style="margin-top:12px">
+  Plus de nouvelles du collecteur « {{ core.core_id }} » depuis {{ core.age }} : les états affichés sont le dernier état connu.
+</div>
+{% endfor %}
+{% if not summary.cores %}
+<div class="banner p-unknown" style="margin-top:12px">Aucun collecteur n'a encore envoyé de données.</div>
 {% endif %}
 
-<h2>Détail par domaine</h2>
-{% for cat, items in by_cat.items() %}
-<details id="cat-{{ loop.index }}" {% if items|selectattr('status', 'ne', 'ok')|list %}open{% endif %}>
-  <summary>{{ cat }} ({{ items|length }})</summary>
-  <table>
-    <tr><th>État</th><th>Contrôle</th><th>Message et détails</th><th>Mesuré</th></tr>
-    {% for i in items %}
-    <tr>
-      <td><span class="pill p-{{ i.status }}">{{ status_fr[i.status] }}</span></td>
-      <td>{{ i.name }}<div class="muted">{{ i.source }}</div></td>
-      <td>{{ i.message }}{% if i.details %}{{ render_details(i.details) }}{% endif %}</td>
-      <td class="muted">{{ i.measured_dt|paris('%H:%M:%S') }}<br>il y a {{ i.age }}</td>
-    </tr>
-    {% endfor %}
-  </table>
-</details>
-{% endfor %}
+{% if problems %}
+<section class="section" aria-labelledby="t-pb">
+  <div class="section-head"><h2 id="t-pb">À traiter</h2><span class="count">{{ nb_pb }}</span></div>
+  <div class="problems">
+  {% for p in problems %}
+    <article class="card problem s-{{ p.status }}">
+      <div class="problem-top">
+        <div><h3>{{ p.name }}</h3>{% if p.category != p.name %}<div class="when">{{ p.category }}</div>{% endif %}</div>
+        <span class="pill p-{{ p.status }}">{{ STATUT[p.status] }}</span>
+      </div>
+      <p class="msg">{{ p.message }}</p>
+      <div class="when">Depuis {{ p.since }} ({{ p.since_dt|paris('%d/%m à %H:%M') }})</div>
+      {% if p.ack_by %}
+        <div class="acked">Pris en charge par <strong>{{ p.ack_by }}</strong>{% if p.ack_comment %} : {{ p.ack_comment }}{% endif %}</div>
+      {% else %}
+        <form class="ack" method="post" action="/ui/ack">
+          <input type="hidden" name="source" value="{{ p.source }}">
+          <input type="hidden" name="key" value="{{ p.key }}">
+          <input class="field" name="comment" placeholder="Commentaire (facultatif)" aria-label="Commentaire">
+          <button class="btn" type="submit">Je m'en occupe</button>
+        </form>
+      {% endif %}
+    </article>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="section" aria-labelledby="t-dom">
+  <div class="section-head"><h2 id="t-dom">Domaines</h2><span class="count">{{ summary.categories|length }}</span></div>
+  <div class="domains">
+  {% for c in summary.categories|sort(attribute='category')|sort(attribute='severity', reverse=true) %}
+    {% set items = by_cat.get(c.category, []) %}
+    {% set cle = 'dom-' ~ c.category %}
+    <details class="card domain" id="cat-{{ loop.index }}" data-id="{{ cle }}" {% if c.status != 'ok' %}open{% endif %}>
+      <summary>
+        <div class="d-head">
+          <span class="dot d-{{ c.status }}"></span>
+          <h3>{{ c.category }}</h3>
+          <span class="pill p-{{ c.status }}">{{ STATUT[c.status] }}</span>
+          {{ chevron() }}
+        </div>
+        {% for unite, agg in c.compteurs.items() %}
+          {% set pct = (100 * agg.ok / agg.total) if agg.total else 0 %}
+          <div class="d-figure">
+            <span class="big num">{{ agg.ok }}<span class="of">/{{ agg.total }}</span></span>
+            <span class="unit">{{ unite }} OK</span>
+            {% if agg.total - agg.ok %}<span class="bad c-{{ c.status }}">· {{ agg.total - agg.ok }} en défaut</span>{% endif %}
+          </div>
+          <div class="bar s-{{ c.status }}" role="img" aria-label="{{ pct|round|int }} % opérationnels"><span style="width: {{ pct }}%"></span></div>
+        {% else %}
+          <div class="d-sub">
+            {% if items|length == 1 %}{{ items[0].message }}
+            {% else %}{{ c.total }} contrôles{% for st in ['critical', 'warning', 'unknown'] if c.counts[st] %} · {{ c.counts[st] }} {{ STATUT[st]|lower }}{% endfor %}{% endif %}
+          </div>
+        {% endfor %}
+      </summary>
+      <div class="d-body">
+        {% for i in items %}
+        <div class="check">
+          {% if items|length > 1 or i.name != c.category %}
+          <div class="check-head">
+            <h4>{{ i.name }}</h4>
+            {% if items|length > 1 %}<span class="pill p-{{ i.status }}">{{ STATUT[i.status] }}</span>{% endif %}
+          </div>
+          {% endif %}
+          <p class="msg" style="{{ 'margin-top:0' if items|length == 1 and i.name == c.category }}">{{ i.message }}</p>
+          <div class="when">Mesuré à {{ i.measured_dt|paris('%H:%M:%S') }} · reçu il y a {{ i.age }}{% if i.status != 'ok' %} · dans cet état depuis {{ i.since }}{% endif %}</div>
+          {% if i.details %}{{ render_details(i.details, cle ~ '-' ~ i.key) }}{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </details>
+  {% endfor %}
+  </div>
+</section>
+
 <script>
-  // L'actualisation toutes les 30 s ne doit pas refermer ce que l'utilisateur a déplié.
-  const cle = d => d.dataset.id || (d.querySelector('summary')?.textContent || '').replace(/\(.*$/, '').trim();
-  const ouverts = new Set(JSON.parse(sessionStorage.getItem('supext-ouverts') || '[]'));
-  document.querySelectorAll('details').forEach(d => {
-    if (ouverts.has(cle(d))) d.open = true;
-    d.addEventListener('toggle', () => {
-      d.open ? ouverts.add(cle(d)) : ouverts.delete(cle(d));
-      sessionStorage.setItem('supext-ouverts', JSON.stringify([...ouverts]));
+  // Ouvert/fermé et filtres gardés d'une actualisation à l'autre (et d'une visite à l'autre dans l'onglet).
+  const KEY = 'supext-ouverts';
+  const ouverts = new Set(JSON.parse(sessionStorage.getItem(KEY) || '[]'));
+  const filtres = {};
+
+  function init() {
+    document.querySelectorAll('details[data-id]').forEach(d => {
+      const id = d.dataset.id;
+      if (ouverts.has(id)) d.open = true;
+      else if (ouverts.has('!' + id)) d.open = false;
+      d.addEventListener('toggle', () => {
+        ouverts.delete(id); ouverts.delete('!' + id);
+        ouverts.add(d.open ? id : '!' + id);
+        sessionStorage.setItem(KEY, JSON.stringify([...ouverts]));
+      });
     });
-  });
-  // Filtre une liste dépliée (switchs, applications...) sur le texte de chaque ligne.
-  function filtrer(input) {
-    const q = input.value.toLowerCase();
-    input.closest('details').querySelectorAll('tr').forEach(tr => {
-      if (tr.querySelector('th')) return;
-      tr.style.display = tr.textContent.toLowerCase().includes(q) ? '' : 'none';
+    document.querySelectorAll('input.filtre').forEach(i => {
+      if (filtres[i.dataset.id]) { i.value = filtres[i.dataset.id]; filtrer(i); }
     });
   }
+
+  function filtrer(input) {
+    const q = input.value.trim().toLowerCase();
+    filtres[input.dataset.id] = input.value;
+    const liste = input.closest('details');
+    let visibles = 0;
+    liste.querySelectorAll('.rows li').forEach(li => {
+      const ok = !q || li.textContent.toLowerCase().includes(q);
+      li.style.display = ok ? '' : 'none';
+      visibles += ok;
+    });
+    liste.querySelectorAll('.grp').forEach(g => {
+      const ul = g.nextElementSibling;
+      g.style.display = [...ul.children].some(li => li.style.display !== 'none') ? '' : 'none';
+    });
+    liste.querySelector('.empty-filter').style.display = visibles ? 'none' : 'block';
+  }
+
+  // Actualisation sans recharger la page : la position de lecture est conservée.
+  async function rafraichir() {
+    if (document.hidden || document.activeElement?.matches('input, textarea, select')) return;
+    try {
+      const r = await fetch(location.pathname, { cache: 'no-store' });
+      if (!r.ok) return;
+      const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+      const neuf = doc.querySelector('main');
+      if (neuf) { document.querySelector('main').replaceWith(neuf); init(); }
+    } catch (e) { /* réseau coupé : on garde l'affichage actuel */ }
+  }
+  init();
+  setInterval(rafraichir, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) rafraichir(); });
 </script>
 {% endblock %}

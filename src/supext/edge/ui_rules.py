@@ -19,9 +19,9 @@ from .settings import Contact, EdgeSettings, Group, Match, Rule, Step
 
 # Seuils proposés dans l'interface : « n'est pas vert » = tout sauf OK.
 SEUILS = {
-    Status.UNKNOWN.value: "N'est pas vert (inconnu, avertissement ou critique)",
-    Status.WARNING.value: "Avertissement ou critique",
-    Status.CRITICAL.value: "Critique uniquement",
+    Status.UNKNOWN.value: "n'est plus vert",
+    Status.WARNING.value: "passe en avertissement ou critique",
+    Status.CRITICAL.value: "passe en critique",
 }
 
 

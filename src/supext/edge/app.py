@@ -50,6 +50,15 @@ templates.env.globals["LABELS"] = {
     "derniere_mesure": "Dernière mesure", "temps_ms": "Temps (ms)", "groupe": "Groupe",
     "switchs": "Switchs", "sites": "Sites", "applications": "Applications", "apis": "API",
     "en_panne": "En panne", "degradees": "Dégradées", "seuils": "Seuils", "depuis": "Depuis",
+    "switchs_total": "Switchs", "switchs_en_ligne": "En ligne", "switchs_hors_ligne": "Hors ligne",
+    "switchs_sans_remontee": "Sans remontée", "switchs_en_maintenance": "En maintenance",
+    "pct_hors_ligne": "% hors ligne", "sites_total": "Sites", "sites_touches": "Sites touchés",
+    "sites_coupes": "Sites coupés", "sondes_total": "Sondes", "sondes_en_panne": "En panne",
+    "sondes_degradees": "Dégradées", "sondes_sans_mesure": "Sans mesure", "applications_total": "Applications",
+    "en_ligne": "En ligne", "derriere_sso": "Derrière SSO", "hors_ligne": "Hors ligne", "inconnues": "Inconnues",
+    "apis_total": "API", "disponibles": "Disponibles", "en_anomalie": "En anomalie", "indisponibles": "Indisponibles",
+    "statut_studio_irs": "Statut Studio IRS", "rouge_pct_hors_ligne": "Rouge au-delà de (% hors ligne)",
+    "rouge_si_site_coupe": "Rouge si un site est coupé", "remontee_max_minutes": "Remontée max. (min)",
 }
 
 
@@ -261,7 +270,7 @@ def _summary(session: Session, now: datetime) -> dict:
     categories = sorted(cats.values(), key=lambda c: c["category"])
     return {
         "status": Status.worst([c["status"] for c in categories]).value,
-        "categories": [{**c, "status": c["status"].value} for c in categories],
+        "categories": [{**c, "status": c["status"].value, "severity": c["status"].severity} for c in categories],
         "cores": cores,
         "generated_at": now.isoformat() + "Z",
     }
