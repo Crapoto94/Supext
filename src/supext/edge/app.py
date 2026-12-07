@@ -80,6 +80,9 @@ templates.env.globals["LABELS"] = {
     "incidents_critiques_liste": "Incidents critiques", "ouvert_le": "Ouvert le",
     "vulnerabilites_critiques_top": "Vulnérabilités critiques les plus répandues", "logiciel": "Logiciel",
     "cvss": "CVSS", "exploitee": "Exploitée (KEV)", "nombre_hotes": "Hôtes touchés",
+    "majeurs": "Tickets majeurs", "backlog": "Backlog", "backlog_incidents": "Incidents en backlog",
+    "backlog_demandes": "Demandes en backlog", "backlog_plus_30_jours": "En backlog depuis plus de 30 jours",
+    "crees_24h": "Créés en 24 h", "plus_ancien_jours": "Plus ancien ouvert (jours)",
 }
 
 
