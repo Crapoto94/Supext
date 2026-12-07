@@ -8,6 +8,7 @@ externe, Teams en ligne).
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import logging
@@ -16,6 +17,7 @@ import ssl
 import time
 from dataclasses import dataclass
 from email.message import EmailMessage
+from email.utils import formataddr
 
 import httpx
 
@@ -59,8 +61,24 @@ class Dispatcher:
         if conf is None:
             log.warning("[mail non configuré] %s -> %s\n%s", n.subject, n.targets, n.body)
             return [Delivery("email", t, False, "SMTP non configuré") for t in n.targets]
-        await asyncio.to_thread(_smtp_send, conf, n)
+        try:
+            await asyncio.to_thread(_smtp_send, conf, n)
+        except Exception as e:  # noqa: BLE001
+            log.warning("Échec de l'envoi du mail %s : %s", n.subject, e)
+            return [Delivery("email", t, False, str(e)[:300]) for t in n.targets]
         return [Delivery("email", t, True) for t in n.targets]
+
+    async def test_email_connection(self) -> str:
+        """Connexion et authentification SMTP, sans envoyer de mail."""
+        conf = self.settings.email
+        if conf is None:
+            raise RuntimeError("Mail non configuré (BREVO_SMTP_LOGIN, BREVO_SMTP_KEY et SUPEXT_MAIL_FROM dans le .env)")
+
+        def _test() -> None:
+            with _smtp_open(conf):
+                pass
+        await asyncio.to_thread(_test)
+        return f"Connexion SMTP réussie ({conf.host}:{conf.port}" + (", authentifié)" if conf.username else ")")
 
     # -- SMS ----------------------------------------------------------------
 
@@ -119,12 +137,9 @@ class Dispatcher:
         return out
 
 
-def _smtp_send(conf: EmailSettings, n: Notification) -> None:
-    msg = EmailMessage()
-    msg["Subject"] = n.subject
-    msg["From"] = conf.sender
-    msg["To"] = ", ".join(n.targets)
-    msg.set_content(n.body)
+@contextlib.contextmanager
+def _smtp_open(conf: EmailSettings):  # type: ignore[no-untyped-def]
+    """Connexion SMTP prête à envoyer (TLS puis authentification)."""
     ctx = ssl.create_default_context()
     smtp_cls = smtplib.SMTP_SSL if conf.ssl else smtplib.SMTP
     kwargs = {"context": ctx} if conf.ssl else {}
@@ -133,6 +148,16 @@ def _smtp_send(conf: EmailSettings, n: Notification) -> None:
             smtp.starttls(context=ctx)
         if conf.username:
             smtp.login(conf.username, conf.password or "")
+        yield smtp
+
+
+def _smtp_send(conf: EmailSettings, n: Notification) -> None:
+    msg = EmailMessage()
+    msg["Subject"] = n.subject
+    msg["From"] = formataddr((conf.sender_name, conf.sender)) if conf.sender_name else conf.sender
+    msg["To"] = ", ".join(n.targets)
+    msg.set_content(n.body)
+    with _smtp_open(conf) as smtp:
         smtp.send_message(msg)
 
 

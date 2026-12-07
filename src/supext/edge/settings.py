@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -77,14 +78,29 @@ REPERES_PAR_DEFAUT = [
 ]
 
 
+BREVO_SMTP_HOST = "smtp-relay.brevo.com"
+
+
 class EmailSettings(BaseModel):
-    host: str
+    """Passerelle SMTP. provider « brevo » : relais Brevo (smtp-relay.brevo.com:587, STARTTLS),
+    identifiant = login SMTP Brevo, mot de passe = clé SMTP (pas la clé API), expéditeur vérifié dans Brevo."""
+    provider: Literal["smtp", "brevo"] = "smtp"
+    host: str = ""
     port: int = 587
     starttls: bool = True
     ssl: bool = False
     username: str | None = None
     password: str | None = None
     sender: str
+    sender_name: str | None = None
+
+    @model_validator(mode="after")
+    def _brevo(self) -> "EmailSettings":
+        if self.provider == "brevo" and not self.host:
+            self.host = BREVO_SMTP_HOST
+        if not self.host:
+            raise ValueError("notifiers.email.host manquant")
+        return self
 
 
 class SmsSettings(BaseModel):
@@ -109,6 +125,15 @@ class SmsSettings(BaseModel):
 class NotifierSettings(BaseModel):
     email: EmailSettings | None = None
     sms: SmsSettings = Field(default_factory=SmsSettings)
+
+    @model_validator(mode="after")
+    def _brevo_depuis_env(self) -> "NotifierSettings":
+        """Sans bloc email dans le YAML, le .env suffit : BREVO_SMTP_LOGIN, BREVO_SMTP_KEY, SUPEXT_MAIL_FROM."""
+        login, key, sender = (os.environ.get(k, "").strip() for k in ("BREVO_SMTP_LOGIN", "BREVO_SMTP_KEY", "SUPEXT_MAIL_FROM"))
+        if self.email is None and login and key and sender:
+            self.email = EmailSettings(provider="brevo", username=login, password=key, sender=sender,
+                                       sender_name=os.environ.get("SUPEXT_MAIL_FROM_NAME", "Supext").strip() or None)
+        return self
 
 
 class EdgeSettings(BaseModel):

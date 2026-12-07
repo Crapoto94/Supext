@@ -475,3 +475,57 @@ def test_reperes_inconnus_sans_liste_de_switchs(client):
 def test_repere_linkt_rouge_si_tous_hors_ligne(client):
     client.post("/api/v1/ingest", headers=AUTH, json=_reseau([_sw("A", "rouge", "X - LINKT"), _sw("B", "rouge", "Y - LINKT")]))
     assert 'repere s-critical" title="0/2 switchs linkt en ligne"' in client.get("/").text
+
+
+def test_mail_brevo_depuis_env(monkeypatch):
+    from supext.edge.settings import BREVO_SMTP_HOST, NotifierSettings
+    monkeypatch.setenv("BREVO_SMTP_LOGIN", "login@smtp-brevo.com")
+    monkeypatch.setenv("BREVO_SMTP_KEY", "xsmtpsib-test")
+    monkeypatch.setenv("SUPEXT_MAIL_FROM", "supervision@example.fr")
+    mail = NotifierSettings().email
+    assert mail and mail.provider == "brevo" and mail.host == BREVO_SMTP_HOST and mail.port == 587 and mail.starttls
+    monkeypatch.delenv("BREVO_SMTP_KEY")
+    assert NotifierSettings().email is None  # incomplet : pas de mail
+
+
+def test_mail_test_envoi_parametres(dispatcher):
+    app, c = _admin_client(dispatcher)
+    r = c.post("/parametres/mail/test-envoi", data={"destinataire": "pas-une-adresse"}, follow_redirects=False)
+    assert "err=" in r.headers["location"]
+    r = c.post("/parametres/mail/test-envoi", data={"destinataire": "dsi@example.fr"}, follow_redirects=False)
+    assert "ok=" in r.headers["location"] and r.headers["location"].endswith("#mail")
+    assert dispatcher.sent[-1].channel == "email" and dispatcher.sent[-1].targets == ["dsi@example.fr"]
+    assert 'id="mail"' in c.get("/parametres").text
+
+
+def test_smtp_envoi_brevo(monkeypatch):
+    """Le message part par STARTTLS + login, avec le nom d'expéditeur."""
+    import asyncio
+
+    from supext.edge import notifiers
+    from supext.edge.rules import Notification
+    from supext.edge.settings import EmailSettings, NotifierSettings
+    calls = []
+
+    class FakeSMTP:
+        def __init__(self, host, port, timeout=30, **kw):
+            calls.append(("connect", host, port))
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+        def starttls(self, context=None):
+            calls.append(("starttls",))
+        def login(self, u, p):
+            calls.append(("login", u))
+        def send_message(self, msg):
+            calls.append(("send", msg["From"], msg["To"]))
+
+    monkeypatch.setattr(notifiers.smtplib, "SMTP", FakeSMTP)
+    conf = EmailSettings(provider="brevo", username="l@smtp-brevo.com", password="k", sender="s@example.fr", sender_name="Supext")
+    d = notifiers.Dispatcher(NotifierSettings(email=conf))
+    out = asyncio.run(d.send(Notification(channel="email", targets=["a@example.fr"], subject="S", body="B", severity="ok")))
+    assert out[0].ok
+    assert calls == [("connect", "smtp-relay.brevo.com", 587), ("starttls",), ("login", "l@smtp-brevo.com"),
+                     ("send", "Supext <s@example.fr>", "a@example.fr")]
+    assert "réussie" in asyncio.run(d.test_email_connection())

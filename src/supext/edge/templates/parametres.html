@@ -56,7 +56,7 @@
 {% block content %}
 <h1 class="page-title">Paramètres</h1>
 <nav class="chips" aria-label="Sections">
-  <a href="#regles">Règles SMS</a><a href="#personnes">Personnes</a><a href="#sms">SMS</a><a href="#envois">Derniers envois</a><a href="#canaux">Autres canaux</a>
+  <a href="#regles">Règles SMS</a><a href="#personnes">Personnes</a><a href="#sms">SMS</a><a href="#mail">Mail</a><a href="#envois">Derniers envois</a><a href="#canaux">Autres canaux</a>
 </nav>
 
 {% if ok %}<div class="banner p-ok" role="status">{{ ok }}</div>{% endif %}
@@ -169,6 +169,35 @@
   </form>
 </section>
 
+{# ---- Mail ------------------------------------------------------------------ #}
+<section class="card card-pad block" id="mail">
+  <header><h2>Envoi de mails</h2>
+    <span class="pill {{ 'p-ok' if mail else 'p-unknown' }}">{{ (mail.provider if mail.provider != 'smtp' else 'SMTP') if mail else 'non configuré' }}</span></header>
+  {% if mail %}
+  <dl class="facts" style="margin-top:12px">
+    <dt>Passerelle</dt><dd>{{ mail.host }}:{{ mail.port }}{% if mail.ssl %} (SSL){% elif mail.starttls %} (STARTTLS){% endif %}</dd>
+    <dt>Identifiant</dt><dd>{{ 'défini' if mail.username else 'aucun' }}</dd>
+    <dt>Clé SMTP</dt><dd>{{ 'définie' if mail.password else 'manquante' }}</dd>
+    <dt>Expéditeur</dt><dd>{% if mail.sender_name %}{{ mail.sender_name }} &lt;{{ mail.sender }}&gt;{% else %}{{ mail.sender }}{% endif %}</dd>
+  </dl>
+  <form method="post" action="/parametres/mail/test-connexion">
+    <button class="btn" type="submit">Tester la connexion SMTP</button>
+    <p class="hint">Vérifie la passerelle et la clé, sans envoyer de mail.</p>
+  </form>
+  <hr class="sep">
+  <form method="post" action="/parametres/mail/test-envoi" class="stack"
+        onsubmit="return confirm('Envoyer un vrai mail de test à ' + this.destinataire.value + ' ?')">
+    <label class="lbl" for="t-mail" style="margin:0">Envoyer un mail de test</label>
+    <input class="field" id="t-mail" name="destinataire" type="email" placeholder="prenom.nom@ivry94.fr" required autocomplete="email">
+    <div><button class="btn primary" type="submit">Envoyer le mail</button></div>
+  </form>
+  {% else %}
+  <p class="lead" style="margin-top:12px">Passerelle Brevo : ajouter dans le fichier <code>.env</code> du serveur
+    <code>BREVO_SMTP_LOGIN</code> (login SMTP Brevo), <code>BREVO_SMTP_KEY</code> (clé SMTP, pas la clé API) et
+    <code>SUPEXT_MAIL_FROM</code> (expéditeur vérifié dans Brevo), puis redémarrer Supext.</p>
+  {% endif %}
+</section>
+
 {# ---- Journal ---------------------------------------------------------------- #}
 <section class="card card-pad block" id="envois">
   <header><h2>Derniers envois</h2></header>
@@ -192,7 +221,6 @@
 <section class="card card-pad block" id="canaux">
   <header><h2>Autres canaux</h2></header>
   <dl class="facts" style="margin-top:12px">
-    <dt>Mail (SMTP)</dt><dd>{{ 'configuré' if email_configured else 'non configuré' }}</dd>
     <dt>Teams</dt><dd>{{ settings.groups.values()|selectattr('teams_webhook')|list|length }} groupe(s) avec webhook</dd>
   </dl>
   <details class="yaml">

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import secrets
 import time
 from urllib.parse import quote
@@ -69,7 +70,7 @@ def parametres(request: Request, ok: str | None = None, err: str | None = None,
     sms = settings.notifiers.sms
     return templates.TemplateResponse(request, "parametres.html", {
         "ok": ok, "err": err, "settings": settings, "sms": sms, "logs": logs,
-        "email_configured": settings.notifiers.email is not None,
+        "email_configured": settings.notifiers.email is not None, "mail": settings.notifiers.email,
         "contacts": contacts, "contacts_by_id": {c.id: c for c in contacts}, "rules": rules,
         "check_names": names, "seuils": SEUILS,
     })
@@ -124,6 +125,37 @@ async def sms_test_send(request: Request, mobile: str = Form(...),
     if d.ok:
         return _back(f"SMS envoyé à {mobile}" + (f" ({d.error})" if d.error else ""))
     return _back(f"Échec de l'envoi à {mobile} : {d.error}", ok=False)
+
+
+@router.post("/parametres/mail/test-connexion")
+async def mail_test_connection(request: Request) -> RedirectResponse:
+    if not _is_admin(request):
+        return RedirectResponse("/parametres", status_code=303)
+    try:
+        return _back(await request.app.state.dispatcher.test_email_connection(), anchor="mail")
+    except Exception as e:  # noqa: BLE001
+        return _back(f"Échec : {e}", ok=False, anchor="mail")
+
+
+@router.post("/parametres/mail/test-envoi")
+async def mail_test_send(request: Request, destinataire: str = Form(...)) -> RedirectResponse:
+    if not _is_admin(request):
+        return RedirectResponse("/parametres", status_code=303)
+    dest = destinataire.strip()
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", dest):
+        return _back("Adresse mail invalide", ok=False, anchor="mail")
+    n = Notification(channel="email", targets=[dest], subject="Test Supext : envoi de mail",
+                     body="Ce mail de test confirme que Supext peut envoyer des alertes par mail.\n\n— Supext",
+                     severity="ok")
+    deliveries = await request.app.state.dispatcher.send(n)
+    with request.app.state.sessions() as session, session.begin():
+        for d in deliveries:
+            session.add(NotificationLog(alert_id=None, at=naive_utc(), channel="email", target=d.target,
+                                        subject="Test manuel (Paramètres)", ok=d.ok, error=d.error))
+    d = deliveries[0]
+    if d.ok:
+        return _back(f"Mail de test envoyé à {dest}", anchor="mail")
+    return _back(f"Échec de l'envoi à {dest} : {d.error}", ok=False, anchor="mail")
 
 
 # ---------------------------------------------------------------------------
