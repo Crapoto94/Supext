@@ -2,7 +2,7 @@
 # Copier en config/edge.yaml. Les secrets passent par variables d'environnement : ${NOM}.
 
 database: sqlite:///data/supext.db
-public_url: https://supext.example.fr
+public_url: ${SUPEXT_PUBLIC_URL:-http://localhost:8090}
 
 # Un jeton par Core autorisé à envoyer des données (core_id -> jeton).
 ingest_tokens:
@@ -30,12 +30,11 @@ notifiers:
   #   password: ${SMTP_PASSWORD}
   #   sender: supext@example.fr
   sms:
-    provider: console          # frizbi | ovh | http | console
-    # provider: frizbi         # fournisseur utilisé par APM
-    # api_url: https://apiv2.lesmsagile.net
-    # login: ${FRIZBI_LOGIN}
-    # password: ${FRIZBI_PASSWORD}
-    # sender: VILLE IVRY
+    provider: frizbi           # frizbi | ovh | http | console (console = aucun envoi réel)
+    api_url: https://apiv2.lesmsagile.net
+    login: ${FRIZBI_LOGIN:-}
+    password: ${FRIZBI_PASSWORD:-}
+    sender: IVRY
     # provider: ovh
     # application_key: ${OVH_AK}
     # application_secret: ${OVH_AS}
@@ -47,11 +46,11 @@ contacts:
   - id: astreinte-dsi
     name: Téléphone d'astreinte DSI
     email: astreinte-dsi@example.fr
-    phone: "+33600000000"
+    # phone: "0612345678"     # numéro réel d'astreinte : sans numéro, pas de SMS
   - id: dsi
     name: Directeur des SI
     email: dsi@example.fr
-    phone: "+33600000001"
+    # phone: "0612345678"
 
 groups:
   astreinte:

@@ -6,7 +6,7 @@ core_id: mairie-core
 edge:
   url: ${SUPEXT_EDGE_URL:-http://127.0.0.1:8000}
   token: ${SUPEXT_INGEST_TOKEN}
-  push_interval: 60          # secondes ; chaque envoi sert aussi de « je suis vivant »
+  push_interval: 15          # secondes ; chaque envoi sert aussi de « je suis vivant »
   verify_tls: true
 
 connectors:
@@ -19,20 +19,20 @@ connectors:
     use_system_proxy: false
     max_age_minutes: 30
 
-  # Données fictives pour tester la chaîne complète. À retirer en production.
-  - id: demo
-    type: demo
-    interval: 30
-    failure_rate: 0.15
+  # Données fictives, pour tester la chaîne sans le backend :
+  # - id: demo
+  #   type: demo
+  #   interval: 30
+  #   failure_rate: 0.15
 
-  - id: sites-web
-    type: http
-    interval: 60
-    category: Applications
-    targets:
-      - name: Site internet de la ville
-        url: https://www.example.org
-        warn_ms: 3000
+  # - id: sites-web
+  #   type: http
+  #   interval: 60
+  #   category: Applications
+  #   targets:
+  #     - name: Site internet de la ville
+  #       url: https://www.example.org
+  #       warn_ms: 3000
 
   # - id: veeam
   #   type: veeam

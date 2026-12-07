@@ -97,6 +97,51 @@ Fonctionnement :
 | POST    | `/api/v1/ack`           | acquittement                                |
 | GET     | `/healthz`              | sonde de vie                                |
 
+## Déploiement sur serveur (Docker)
+
+Même principe qu'APM. Le code vient de GitHub, et `git pull` suivi d'une reconstruction met à
+jour l'application. Il faut un hôte Docker : le serveur Docker existant, ou un LXC/VM Debian
+(le script installe Docker s'il manque).
+
+```sh
+cd /opt/docker/marc
+git clone https://github.com/Crapoto94/Supext.git
+cd Supext
+sh deploy/install.sh
+```
+
+Au premier lancement, le script :
+
+- crée `.env` (jetons générés) ainsi que `config/core.yaml` et `config/edge.yaml` à partir des
+  exemples ;
+- crée `data/` ;
+- lance deux conteneurs : `supext-edge` (tableau de bord, port **8090** par défaut) et
+  `supext-core` (collecte).
+
+À compléter ensuite :
+
+1. Dans `.env`, renseigner `SUPEXT_API_KEY`, `FRIZBI_LOGIN` et `FRIZBI_PASSWORD`.
+2. Générer le mot de passe du menu Paramètres avec
+   `docker compose run --rm edge python -m supext.edge hash-password`.
+   Coller le résultat dans `admin_password_hash` de `config/edge.yaml`.
+3. Dans `config/edge.yaml`, renseigner les vrais mobiles et adresses mail (`contacts`).
+4. Appliquer avec `docker compose up -d`.
+
+**Mise à jour :**
+
+```sh
+sh deploy/update.sh
+```
+
+Le script fait `git pull`, puis `docker compose up -d --build`. `.env`, `config/*.yaml` et `data/`
+ne sont pas versionnés : ils ne sont jamais écrasés.
+
+**Commandes utiles :**
+
+- `docker compose logs -f core` : suivre les collectes ;
+- `docker compose logs -f edge` : suivre les alertes ;
+- `docker compose ps` : état des conteneurs.
+
 ## À faire avant la production
 
 - Placer l'Edge derrière un reverse proxy HTTPS (Caddy, nginx). Ajouter une authentification forte

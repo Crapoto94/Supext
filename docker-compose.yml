@@ -1,0 +1,33 @@
+# Supext : Edge (tableau de bord + alertes) et Core (collecte), sur le même hôte.
+# Mise à jour : ./deploy/update.sh  (git pull + reconstruction)
+
+services:
+  edge:
+    build: .
+    container_name: supext-edge
+    restart: always
+    env_file: .env
+    ports:
+      - "${SUPEXT_PORT:-8090}:8000"
+    volumes:
+      - ./config:/app/config:ro
+      - ./data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  core:
+    build: .
+    container_name: supext-core
+    restart: always
+    env_file: .env
+    environment:
+      # Le Core joint l'Edge par le réseau interne de docker compose.
+      SUPEXT_EDGE_URL: http://edge:8000
+    volumes:
+      - ./config:/app/config:ro
+    command: ["python", "-m", "supext.core", "--config", "config/core.yaml"]
+    depends_on:
+      - edge
