@@ -48,6 +48,7 @@ templates.env.globals["ETATS"] = {
 }
 # Libellés lisibles des champs de détail (les autres s'affichent tels quels, « _ » remplacés).
 templates.env.globals["LABELS"] = {
+    "derniers_tickets": "10 derniers tickets",
     "feu": "Feu", "outil": "Outil", "source": "Source", "nom": "Nom", "alias": "Alias", "etat": "État",
     "site_nom": "Site", "site_code": "Code site", "derniere_remontee": "Dernière remontée",
     "derniere_mesure": "Dernière mesure", "temps_ms": "Temps (ms)", "groupe": "Groupe",

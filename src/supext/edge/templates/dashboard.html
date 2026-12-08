@@ -262,7 +262,7 @@
 {% macro render_list(k, items, cle) %}
   {% set ko = [] %}{% for it in items if it is mapping and it.get('feu') not in (none, 'vert') %}{% set _ = ko.append(it) %}{% endfor %}
   {% set mappings = items|select('mapping')|list %}
-  <details class="list" data-id="{{ cle }}-{{ k }}" {% if (ko and items|length <= 30) or k == 'majeurs_liste' %}open{% endif %}>
+  <details class="list" data-id="{{ cle }}-{{ k }}" {% if (ko and items|length <= 30) or k in ("majeurs_liste", "derniers_tickets") %}open{% endif %}>
     <summary>
       <span>{{ label(k) }}</span><span class="n num">{{ items|length }}</span>
       {% if ko %}<span class="pill p-critical">{{ ko|length }} en anomalie</span>{% endif %}
