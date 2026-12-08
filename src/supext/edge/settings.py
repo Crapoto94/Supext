@@ -138,6 +138,8 @@ class NotifierSettings(BaseModel):
 
 class EdgeSettings(BaseModel):
     database: str = "sqlite:///data/supext.db"
+    # Historique des KPI : fichier SQLite local de taille fixe. Vide = à côté de la base principale.
+    history_database: str | None = None
     public_url: str = "http://localhost:8000"
     ingest_tokens: dict[str, str]  # core_id -> jeton
     heartbeat_timeout: float = 300  # secondes sans nouvelles d'un Core avant alerte

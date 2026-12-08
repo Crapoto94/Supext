@@ -118,6 +118,34 @@
   .r-side .etat { display: block; font-weight: 600; color: var(--text-2); }
   .empty-filter { padding: 14px 12px; color: var(--muted); font-size: 14px; display: none; }
 
+  /* ---- Historique d'un KPI --------------------------------------------- */
+  .histo { margin-top: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+  .histo > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 10px 12px; font-weight: 650; font-size: 15px; }
+  .histo > summary::-webkit-details-marker { display: none; }
+  .histo > summary > svg:first-child { width: 18px; height: 18px; color: var(--accent); }
+  .histo > summary .chev { margin-left: auto; width: 18px; height: 18px; }
+  .histo[open] > summary .chev { transform: rotate(180deg); }
+  .histo-body { padding: 0 12px 12px; }
+  .histo-ctl { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+  .histo-ctl .field { flex: 1 1 160px; min-height: 40px; padding: 6px 10px; font-size: 15px; }
+  .seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 99px; overflow: hidden; background: var(--surface-2); }
+  .seg-b { border: 0; background: transparent; padding: 8px 12px; font-size: 13.5px; font-weight: 650; color: var(--text-2); cursor: pointer; min-height: 38px; }
+  .seg-b.on { background: var(--accent); color: #fff; }
+  @media (prefers-color-scheme: dark) { .seg-b.on { color: #0f1115; } }
+  .histo-chart { position: relative; touch-action: pan-y; }
+  .histo-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .histo-chart .ax { stroke: var(--line); stroke-width: 1; } .histo-chart .tx { fill: var(--muted); font-size: 10.5px; font-family: var(--font); }
+  .histo-chart .ln { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .histo-chart .ln2 { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 3; }
+  .histo-chart .area { fill: color-mix(in srgb, var(--accent) 14%, transparent); stroke: none; }
+  .histo-chart .band-warning { fill: color-mix(in srgb, var(--warning) 22%, transparent); }
+  .histo-chart .band-critical { fill: color-mix(in srgb, var(--critical) 24%, transparent); }
+  .histo-chart .band-unknown { fill: color-mix(in srgb, var(--unknown) 18%, transparent); }
+  .histo-chart .cur { stroke: var(--text-2); stroke-width: 1; stroke-dasharray: 3 3; }
+  .histo-chart .tip { position: absolute; top: 0; pointer-events: none; transform: translateX(-50%); background: var(--surface); border: 1px solid var(--line-strong);
+                      border-radius: 8px; padding: 4px 8px; font-size: 12px; box-shadow: var(--shadow); white-space: nowrap; display: none; z-index: 2; }
+  .histo-empty { padding: 22px 8px; text-align: center; color: var(--muted); font-size: 14px; }
+
   .tech { margin-top: 12px; font-size: 13px; }
   .tech > summary { cursor: pointer; color: var(--muted); font-weight: 600; }
   .tech dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 0 0; color: var(--text-2); }
@@ -422,6 +450,22 @@
           {% endif %}
           <p class="msg" style="{{ 'margin-top:0' if items|length == 1 and i.name == c.category }}">{{ i.message }}</p>
           <div class="when">Mesuré à {{ i.measured_dt|paris('%H:%M:%S') }} · reçu il y a {{ i.age }}{% if i.status != 'ok' %} · dans cet état depuis {{ i.since }}{% endif %}</div>
+          <details class="histo" data-id="{{ cle }}-{{ i.key }}-histo" data-source="{{ i.source }}" data-key="{{ i.key }}">
+            <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></svg>
+              <span>Historique</span>{{ chevron() }}</summary>
+            <div class="histo-body">
+              <div class="histo-ctl">
+                <select class="field histo-metric" aria-label="Courbe affichée"></select>
+                <div class="seg" role="group" aria-label="Période">
+                  {% for r, l in [('24h', '24 h'), ('7j', '7 j'), ('30j', '30 j'), ('1an', '1 an')] %}
+                  <button type="button" class="seg-b{{ ' on' if r == '24h' }}" data-range="{{ r }}">{{ l }}</button>
+                  {% endfor %}
+                </div>
+              </div>
+              <div class="histo-chart" role="img" aria-label="Courbe d'historique"></div>
+              <div class="histo-info small muted"></div>
+            </div>
+          </details>
           {% if i.details %}{{ render_details(i.details, cle ~ '-' ~ i.key) }}{% endif %}
         </div>
         {% endfor %}
@@ -471,6 +515,107 @@
     });
     liste.querySelector('.empty-filter').style.display = visibles ? 'none' : 'block';
   }
+
+  // ---- Historique des KPI : courbe SVG tracée côté navigateur ---------------------
+  const histoSel = {};   // période et courbe choisies, gardées d'une actualisation à l'autre
+  const SPAN = { '24h': 86400, '7j': 7 * 86400, '30j': 30 * 86400, '1an': 365 * 86400 };
+  const NS = 'http://www.w3.org/2000/svg';
+  const nf = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
+  const fmtT = (t, r) => new Date(t * 1000).toLocaleString('fr-FR', r === '24h'
+    ? { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }
+    : { day: '2-digit', month: '2-digit', hour: r === '7j' ? '2-digit' : undefined, timeZone: 'Europe/Paris' });
+
+  async function histoCharger(d) {
+    const k = d.dataset.source + '|' + d.dataset.key;
+    const sel = histoSel[k] = histoSel[k] || { metric: '', range: '24h' };
+    const select = d.querySelector('.histo-metric');
+    if (!select.options.length) {
+      try {
+        const r = await fetch('/api/v1/kpi/metrics?' + new URLSearchParams({ source: d.dataset.source, key: d.dataset.key }));
+        const m = r.ok ? await r.json() : [];
+        select.innerHTML = '';
+        (m.length ? m : [{ metric: '', label: 'État du KPI' }]).forEach(x => select.add(new Option(x.label, x.metric)));
+      } catch (e) { return; }
+    }
+    select.value = sel.metric;
+    d.querySelectorAll('.seg-b').forEach(b => b.classList.toggle('on', b.dataset.range === sel.range));
+    const box = d.querySelector('.histo-chart'), info = d.querySelector('.histo-info');
+    let pts = [];
+    try {
+      const r = await fetch('/api/v1/kpi/history?' + new URLSearchParams({ source: d.dataset.source, key: d.dataset.key, metric: sel.metric, range: sel.range }));
+      pts = r.ok ? (await r.json()).points : [];
+    } catch (e) { /* hors ligne */ }
+    histoTracer(box, info, pts, sel.range);
+  }
+
+  function el(n, a, p) { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; }
+
+  function histoTracer(box, info, pts, range) {
+    box.innerHTML = ''; info.textContent = '';
+    if (!pts.length) { box.innerHTML = '<div class="histo-empty">Pas encore de mesure sur cette période : l\'historique se construit au fil des relevés.</div>'; return; }
+    const W = Math.max(box.clientWidth || 320, 260), H = 220, L = 42, R = 8, T = 10, B = 24;
+    const now = Date.now() / 1000, t0 = now - SPAN[range], step = pts.length > 1 ? Math.min(...pts.slice(1).map((p, i) => p.t - pts[i].t)) : 600;
+    const vals = pts.flatMap(p => [p.v, p.min, p.max, p.total]).filter(v => v != null);
+    const aTotal = pts.some(p => p.total != null);
+    let lo = aTotal ? 0 : Math.min(...vals), hi = Math.max(...vals);
+    if (hi === lo) { hi += 1; if (!aTotal) lo -= 1; }
+    const pad = aTotal ? 0 : (hi - lo) * .08; lo = aTotal ? 0 : lo - pad; hi += pad;
+    const x = t => L + (Math.max(t, t0) - t0) / (now - t0) * (W - L - R);
+    const y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+    const svg = el('svg', { viewBox: `0 0 ${W} ${H}` });
+    // Graduations
+    for (let i = 0; i <= 4; i++) {
+      const v = lo + (hi - lo) * i / 4, yy = y(v);
+      el('line', { x1: L, x2: W - R, y1: yy, y2: yy, class: 'ax' }, svg);
+      const t = el('text', { x: L - 6, y: yy + 3.5, 'text-anchor': 'end', class: 'tx' }, svg); t.textContent = nf.format(v);
+    }
+    for (let i = 0; i <= 4; i++) {
+      const tt = t0 + (now - t0) * i / 4, t = el('text', { x: x(tt), y: H - 6, 'text-anchor': i === 0 ? 'start' : i === 4 ? 'end' : 'middle', class: 'tx' }, svg);
+      t.textContent = fmtT(tt, range);
+    }
+    // Bandes d'état (avertissement, critique, inconnu)
+    const cls = { 1: 'unknown', 2: 'warning', 3: 'critical' };
+    pts.forEach(p => { if (p.sev > 0) el('rect', { x: x(p.t), y: T, width: Math.max(x(p.t + step) - x(p.t), 2), height: H - T - B, class: 'band-' + cls[p.sev] }, svg); });
+    // Courbe : segments continus tant que les mesures se suivent
+    const seg = []; let cur = [];
+    pts.forEach((p, i) => { if (p.v == null) { if (cur.length) seg.push(cur); cur = []; return; }
+      if (cur.length && p.t - pts[i - 1].t > step * 3) { seg.push(cur); cur = []; } cur.push(p); });
+    if (cur.length) seg.push(cur);
+    seg.forEach(s => {
+      const d = s.map((p, i) => (i ? 'L' : 'M') + x(p.t).toFixed(1) + ' ' + y(p.v).toFixed(1)).join('');
+      if (s.length > 1) el('path', { d: d + `L${x(s[s.length - 1].t).toFixed(1)} ${y(lo)}L${x(s[0].t).toFixed(1)} ${y(lo)}Z`, class: 'area' }, svg);
+      el('path', { d: s.length > 1 ? d : d + 'l0.1 0', class: 'ln' }, svg);
+    });
+    if (aTotal) { const d = pts.filter(p => p.total != null).map((p, i) => (i ? 'L' : 'M') + x(p.t).toFixed(1) + ' ' + y(p.total).toFixed(1)).join(''); el('path', { d, class: 'ln2' }, svg); }
+    const cur2 = el('line', { y1: T, y2: H - B, class: 'cur', style: 'display:none' }, svg);
+    box.appendChild(svg);
+    const tip = document.createElement('div'); tip.className = 'tip'; box.appendChild(tip);
+    const last = pts[pts.length - 1];
+    info.textContent = `Dernière mesure : ${last.v == null ? '—' : nf.format(last.v)}${last.total != null ? ' / ' + nf.format(last.total) : ''}`
+      + ` · min ${nf.format(Math.min(...pts.map(p => p.min ?? p.v).filter(v => v != null)))} · max ${nf.format(Math.max(...pts.map(p => p.max ?? p.v).filter(v => v != null)))}`
+      + (aTotal ? ' · tirets : total' : '');
+    const survol = ev => {
+      const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * W;
+      let best = pts[0]; pts.forEach(p => { if (Math.abs(x(p.t) - px) < Math.abs(x(best.t) - px)) best = p; });
+      cur2.setAttribute('x1', x(best.t)); cur2.setAttribute('x2', x(best.t)); cur2.style.display = '';
+      tip.style.display = 'block'; tip.style.left = Math.min(Math.max(x(best.t) / W * r.width, 60), r.width - 60) + 'px';
+      tip.textContent = new Date(best.t * 1000).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' })
+        + ' · ' + (best.v == null ? '—' : nf.format(best.v)) + (best.total != null ? ' / ' + nf.format(best.total) : '');
+    };
+    svg.addEventListener('pointermove', survol); svg.addEventListener('pointerdown', survol);
+    svg.addEventListener('pointerleave', () => { tip.style.display = 'none'; cur2.style.display = 'none'; });
+  }
+
+  // toggle ne remonte pas : écoute en phase de capture. Les boutons de période et la liste de courbes passent par la délégation.
+  document.addEventListener('toggle', e => { if (e.target.matches?.('details.histo') && e.target.open) histoCharger(e.target); }, true);
+  document.addEventListener('click', e => {
+    const b = e.target.closest?.('.histo .seg-b'); if (!b) return;
+    const d = b.closest('.histo'); (histoSel[d.dataset.source + '|' + d.dataset.key] ||= { metric: '', range: '24h' }).range = b.dataset.range; histoCharger(d);
+  });
+  document.addEventListener('change', e => {
+    if (!e.target.matches?.('.histo-metric')) return;
+    const d = e.target.closest('.histo'); (histoSel[d.dataset.source + '|' + d.dataset.key] ||= { metric: '', range: '24h' }).metric = e.target.value; histoCharger(d);
+  });
 
   // Actualisation sans recharger la page : la position de lecture est conservée.
   async function rafraichir() {

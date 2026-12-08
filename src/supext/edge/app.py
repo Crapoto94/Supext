@@ -23,6 +23,7 @@ from supext.common.models import IngestPayload, Status
 from .auth import core_for_token, current_user
 from .db import Alert, CheckHistory, CheckState, CoreHeartbeat, NotificationLog, make_engine, make_sessionmaker, naive_utc
 from .ingest import apply_payload, check_heartbeats, purge_stale
+from .kpi_history import RANGES, KpiHistory
 from .notifiers import Dispatcher
 from .rules import STATUS_FR, evaluate
 from .settings import EdgeSettings
@@ -143,6 +144,7 @@ def create_app(settings: EdgeSettings, dispatcher: Any = None, run_loop: bool = 
     app.state.settings = settings
     app.state.sessions = make_sessionmaker(make_engine(settings.database))
     app.state.dispatcher = dispatcher or Dispatcher(settings.notifiers)
+    app.state.kpi = KpiHistory(_history_path(settings))
 
     from .admin import is_admin, router as admin_router
     app.include_router(admin_router)
@@ -160,6 +162,7 @@ def create_app(settings: EdgeSettings, dispatcher: Any = None, run_loop: bool = 
             raise HTTPException(403, "Ce jeton n'appartient pas à ce Core")
         with session.begin():
             count = apply_payload(session, payload)
+        app.state.kpi.record_many((r.source, r.key, r.status.severity, r.details, r.value) for r in payload.results)
         return {"received": count}
 
     # -- Lecture -------------------------------------------------------------
@@ -196,6 +199,21 @@ def create_app(settings: EdgeSettings, dispatcher: Any = None, run_loop: bool = 
         q = (select(CheckHistory).where(CheckHistory.source == source, CheckHistory.key == key)
              .order_by(CheckHistory.at.desc()).limit(min(limit, 1000)))
         return [{"status": h.status, "message": h.message, "at": h.at.isoformat() + "Z"} for h in session.scalars(q)]
+
+    @app.get("/api/v1/kpi/metrics")
+    def kpi_metrics(source: str, key: str, user: str = Depends(current_user)) -> list[dict]:
+        """Courbes disponibles pour un KPI : son état/compteur, puis chaque chiffre de son détail."""
+        found = app.state.kpi.metrics(source, key)
+        return [{"metric": m, "label": "État du KPI" if m == "" else (templates.env.globals["LABELS"].get(m) or m.replace("_", " ").capitalize())}
+                for m in sorted(found, key=lambda m: (m != "", m))]
+
+    @app.get("/api/v1/kpi/history")
+    def kpi_history(source: str, key: str, metric: str = "", range: str = "24h",
+                    user: str = Depends(current_user)) -> dict:
+        if range not in RANGES:
+            raise HTTPException(400, f"Période inconnue (choix : {', '.join(RANGES)})")
+        return {"source": source, "key": key, "metric": metric, "range": range,
+                "points": app.state.kpi.history(source, key, metric, range)}
 
     @app.get("/api/v1/alerts")
     def alerts(open_only: bool = True, session: Session = Depends(db), user: str = Depends(current_user)) -> list[dict]:
@@ -267,6 +285,16 @@ def _age(now: datetime, dt: datetime) -> str:
     if s < 172800:
         return f"{s // 3600} h"
     return f"{s // 86400} j"
+
+
+def _history_path(settings: EdgeSettings) -> str:
+    """Fichier de l'historique des KPI : à côté de la base principale sauf indication contraire."""
+    if settings.history_database:
+        return settings.history_database
+    url = settings.database
+    if url.startswith("sqlite:///") and ":memory:" not in url:
+        return str(Path(url.removeprefix("sqlite:///")).with_name("kpi_history.db"))
+    return ":memory:" if ":memory:" in url else "data/kpi_history.db"
 
 
 def _state_dict(s: CheckState, now: datetime | None = None) -> dict:
