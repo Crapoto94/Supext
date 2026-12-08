@@ -68,3 +68,16 @@ def test_fichier_dans_le_dossier_de_la_base(tmp_path):
     from .conftest import make_settings
     s = make_settings(database=f"sqlite:///{tmp_path.as_posix()}/supext.db")
     assert _history_path(s).replace("\\", "/") == f"{tmp_path.as_posix()}/kpi_history.db"
+
+
+def test_derniers_tickets_dans_l_ordre_recu(expert_client):
+    p = payload(Status.OK)
+    p["results"][0]["details"] = {"derniers_tickets": [
+        {"titre": "Premier", "demandeur": "A B", "ouvert_le": "2026-12-08T09:00:00Z", "etat": "Nouveau", "feu": "orange"},
+        {"titre": "Second", "demandeur": "C D", "ouvert_le": "2026-12-07T09:00:00Z", "etat": "Résolu", "feu": "vert"},
+        {"titre": "Troisième", "demandeur": "E F", "ouvert_le": "2026-12-06T09:00:00Z", "etat": "Nouveau", "feu": "orange"}]}
+    expert_client.post("/api/v1/ingest", json=p, headers=AUTH)
+    html = expert_client.get("/").text
+    assert "10 derniers tickets" in html and "Demandé par A B" in html
+    assert html.index("Premier") < html.index("Second") < html.index("Troisième")
+    assert "en anomalie" not in html.split("10 derniers tickets")[1].split("</summary>")[0]

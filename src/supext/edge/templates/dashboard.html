@@ -265,7 +265,7 @@
   <details class="list" data-id="{{ cle }}-{{ k }}" {% if (ko and items|length <= 30) or k in ("majeurs_liste", "derniers_tickets") %}open{% endif %}>
     <summary>
       <span>{{ label(k) }}</span><span class="n num">{{ items|length }}</span>
-      {% if ko %}<span class="pill p-critical">{{ ko|length }} en anomalie</span>{% endif %}
+      {% if ko and k != 'derniers_tickets' %}<span class="pill p-critical">{{ ko|length }} en anomalie</span>{% endif %}
       {{ chevron() }}
     </summary>
     {% if items|length > 12 %}
@@ -278,8 +278,9 @@
       {% if g %}<div class="grp">{{ g }} · {{ rows|length }}</div>{% endif %}
       <ul class="rows">
         {# Anomalies d'abord, puis le reste par ordre alphabétique. #}
+        {% if k == 'derniers_tickets' %}{% for it in rows %}{{ list_row(it) }}{% endfor %}{% else %}
         {% for it in rows if it is mapping and it.get('feu') not in (none, 'vert') %}{{ list_row(it, 'rouge' if k == 'majeurs_liste' else none) }}{% endfor %}
-        {% for it in (rows|select('mapping')|list|sort(attribute='nom') if rows and rows[0] is mapping and rows[0].nom is defined else rows) if not (it is mapping and it.get('feu') not in (none, 'vert')) %}{{ list_row(it, 'rouge' if k == 'majeurs_liste' else none) }}{% endfor %}
+        {% for it in (rows|select('mapping')|list|sort(attribute='nom') if rows and rows[0] is mapping and rows[0].nom is defined else rows) if not (it is mapping and it.get('feu') not in (none, 'vert')) %}{{ list_row(it, 'rouge' if k == 'majeurs_liste' else none) }}{% endfor %}{% endif %}
       </ul>
     {% endfor %}
     <div class="empty-filter">Aucun élément ne correspond.</div>
