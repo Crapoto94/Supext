@@ -539,3 +539,35 @@ def test_depuis_jour_meme_ou_date():
     now = datetime(2026, 12, 7, 15, 0)
     assert _depuis(datetime(2026, 12, 7, 13, 32), now) == "depuis 14:32"
     assert _depuis(datetime(2026, 12, 5, 9, 5), now) == "depuis 05/12 10:05"
+
+
+def test_mise_a_jour_depuis_parametres(dispatcher, tmp_path):
+    """Le bouton ne fait que déposer data/maj/demande ; systemd lance update.sh."""
+    app, c = _admin_client(dispatcher)
+    app.state.maj_dir = tmp_path / "maj"
+    app.state.maj_unit = tmp_path / "supext-update.path"
+    # Unité absente : pas de bouton, refus explicite.
+    assert "install-update-unit.sh" in c.get("/parametres").text
+    r = c.post("/parametres/maj", follow_redirects=False)
+    assert "err=" in r.headers["location"] and not (tmp_path / "maj" / "demande").exists()
+    # Unité installée : la demande est déposée, une seconde est refusée tant qu'elle est en cours.
+    app.state.maj_unit.write_text("x")
+    assert 'action="/parametres/maj"' in c.get("/parametres").text
+    r = c.post("/parametres/maj", follow_redirects=False)
+    assert "ok=" in r.headers["location"] and r.headers["location"].endswith("#maj")
+    assert (tmp_path / "maj" / "demande").exists()
+    r = c.post("/parametres/maj", follow_redirects=False)
+    assert "err=" in r.headers["location"]
+    # Terminée : date et résultat affichés.
+    (tmp_path / "maj" / "demande").unlink()
+    for nom, val in (("debut", "2026-12-08T09:00:00Z"), ("fin", "2026-12-08T09:01:30Z"), ("code", "0"),
+                     ("journal.log", "Already up to date.")):
+        (tmp_path / "maj" / nom).write_text(val)
+    html = c.get("/parametres").text
+    assert "08/12/2026 10:01 : réussie" in html and "Already up to date." in html
+
+
+def test_mise_a_jour_refusee_sans_mot_de_passe(client, tmp_path):
+    client.app.state.maj_dir = tmp_path
+    r = client.post("/parametres/maj", follow_redirects=False)
+    assert r.headers["location"] == "/parametres" and not (tmp_path / "demande").exists()

@@ -71,6 +71,7 @@ EOF
 systemctl daemon-reload
 systemctl enable --now supext-edge supext-core
 systemctl restart supext-edge supext-core
+sh deploy/install-update-unit.sh
 sleep 5
 systemctl --no-pager --lines=0 status supext-edge supext-core || true
 echo

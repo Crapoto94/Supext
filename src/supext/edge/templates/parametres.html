@@ -169,6 +169,30 @@
   </form>
 </section>
 
+{# ---- Mise à jour ------------------------------------------------------------ #}
+<section class="card card-pad block" id="maj">
+  <header><h2>Mise à jour</h2>
+    <span class="pill {{ 'p-warning' if maj.en_cours else ('p-ok' if maj.installee else 'p-unknown') }}">{{ 'en cours' if maj.en_cours else ('disponible' if maj.installee else 'non installée') }}</span></header>
+  <dl class="facts" style="margin-top:12px">
+    <dt>Version en service</dt><dd>{{ maj.version }}</dd>
+    {% if maj.fin %}<dt>Dernière mise à jour</dt><dd>{{ maj.fin|paris('%d/%m/%Y %H:%M') }} : {{ 'réussie' if maj.reussie else 'en échec' }}</dd>{% endif %}
+  </dl>
+  {% if maj.installee %}
+  <form method="post" action="/parametres/maj"
+        onsubmit="return confirm('Installer la dernière version publiée sur GitHub ? Supext sera indisponible une à deux minutes.')">
+    <button class="btn primary" type="submit" {{ 'disabled' if maj.en_cours }}>Mettre à jour</button>
+    <p class="hint">Récupère la dernière version publiée et redémarre Supext. La configuration, les secrets et l'historique sont conservés.</p>
+  </form>
+  {% else %}
+  <p class="lead" style="margin-top:12px">À activer une fois depuis la console du serveur :
+    <code>cd /opt/supext &amp;&amp; sh deploy/install-update-unit.sh</code></p>
+  {% endif %}
+  {% if maj.journal %}
+  <details style="margin-top:10px"><summary>Journal de la dernière mise à jour</summary>
+    <pre style="white-space:pre-wrap;font-size:12px;margin-top:8px">{{ maj.journal }}</pre></details>
+  {% endif %}
+</section>
+
 {# ---- Mail ------------------------------------------------------------------ #}
 <section class="card card-pad block" id="mail">
   <header><h2>Envoi de mails</h2>

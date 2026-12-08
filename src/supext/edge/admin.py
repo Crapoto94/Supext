@@ -6,6 +6,7 @@ import asyncio
 import re
 import secrets
 import time
+from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, Request
@@ -72,7 +73,7 @@ def parametres(request: Request, ok: str | None = None, err: str | None = None,
         "ok": ok, "err": err, "settings": settings, "sms": sms, "logs": logs,
         "email_configured": settings.notifiers.email is not None, "mail": settings.notifiers.email,
         "contacts": contacts, "contacts_by_id": {c.id: c for c in contacts}, "rules": rules,
-        "check_names": names, "seuils": SEUILS,
+        "check_names": names, "seuils": SEUILS, "maj": _etat_maj(request),
     })
 
 
@@ -156,6 +157,56 @@ async def mail_test_send(request: Request, destinataire: str = Form(...)) -> Red
     if d.ok:
         return _back(f"Mail de test envoyé à {dest}", anchor="mail")
     return _back(f"Échec de l'envoi à {dest} : {d.error}", ok=False, anchor="mail")
+
+
+# ---------------------------------------------------------------------------
+# Mise à jour depuis Paramètres
+# ---------------------------------------------------------------------------
+# Le bouton dépose data/maj/demande ; systemd (deploy/install-update-unit.sh) lance alors
+# deploy/update.sh en root. L'application ne choisit pas la commande : elle ne fait que demander.
+
+UNITE_MAJ = Path("/etc/systemd/system/supext-update.path")
+
+
+def _dossier_maj(request: Request) -> Path:
+    return getattr(request.app.state, "maj_dir", None) or Path("data/maj")
+
+
+def _lire(p: Path) -> str:
+    try:
+        return p.read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        return ""
+
+
+def _etat_maj(request: Request) -> dict:
+    from supext import build_info
+    d = _dossier_maj(request)
+    unite = getattr(request.app.state, "maj_unit", None) or UNITE_MAJ
+    debut, fin, code = _lire(d / "debut"), _lire(d / "fin"), _lire(d / "code")
+    en_cours = (d / "demande").exists() or bool(debut and (not fin or fin < debut))
+    journal = _lire(d / "journal.log").splitlines()[-15:]
+    return {"installee": unite.exists(), "en_cours": en_cours, "version": build_info(),
+            "fin": fin, "reussie": code == "0" if code else None, "journal": "\n".join(journal)}
+
+
+@router.post("/parametres/maj")
+def maj_demander(request: Request) -> RedirectResponse:
+    if not _is_admin(request):
+        return RedirectResponse("/parametres", status_code=303)
+    etat = _etat_maj(request)
+    if not etat["installee"]:
+        return _back("Mise à jour depuis l'application pas encore installée sur ce serveur", ok=False, anchor="maj")
+    if etat["en_cours"]:
+        return _back("Une mise à jour est déjà en cours", ok=False, anchor="maj")
+    d = _dossier_maj(request)
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "demande").write_text(naive_utc().isoformat() + "Z", encoding="utf-8")
+    except OSError as e:
+        return _back(f"Impossible de demander la mise à jour : {e}", ok=False, anchor="maj")
+    return _back("Mise à jour lancée : Supext redémarre dans une à deux minutes, rechargez ensuite la page",
+                 anchor="maj")
 
 
 # ---------------------------------------------------------------------------

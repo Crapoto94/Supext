@@ -114,6 +114,10 @@ sh deploy/install-native.sh
 - Suivre les journaux : `journalctl -u supext-core -f` (collecte) et `journalctl -u supext-edge -f`
   (tableau de bord et alertes).
 - Mise à jour : `sh deploy/update.sh`, qui fait `git pull` puis redémarre les services.
+- Mise à jour sans console (depuis un téléphone) : bouton **Mettre à jour** dans Paramètres. Le bouton
+  dépose `data/maj/demande` ; l'unité systemd `supext-update.path` lance alors `deploy/run-update.sh`
+  en root. L'application ne choisit jamais la commande lancée. Installation des unités, une seule fois, depuis la console :
+  `sh deploy/install-update-unit.sh` (déjà fait par `install-native.sh` et, s'il manque, par `update.sh`).
 
 ## Déploiement sur serveur (Docker)
 
