@@ -149,6 +149,8 @@ def create_app(settings: EdgeSettings, dispatcher: Any = None, run_loop: bool = 
 
     from .admin import is_admin, router as admin_router
     app.include_router(admin_router)
+    from .journal import router as journal_router
+    app.include_router(journal_router)
 
     def db() -> Session:  # type: ignore[misc]
         with app.state.sessions() as session:

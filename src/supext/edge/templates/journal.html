@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Supext – Journal des changements{% endblock %}
+
+{% block actions %}
+<a class="iconbtn" href="/" aria-label="Retour au tableau de bord">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+  <span>Tableau de bord</span>
+</a>
+{% endblock %}
+
+{% block style %}
+<style>
+  .page-title { font-size: 24px; font-weight: 750; margin: 4px 2px 6px; }
+  .page-lead { color: var(--muted); margin: 0 2px 14px; font-size: 14px; }
+  .filtre { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; }
+  .filtre select { max-width: 100%; }
+  .jour { margin: 18px 2px 8px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  .jl { list-style: none; margin: 0; padding: 0; }
+  .je { display: grid; grid-template-columns: 52px 1fr; gap: 4px 10px; padding: 10px 12px; border-top: 1px solid var(--line); }
+  .je:first-child { border-top: 0; }
+  .je .h { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; padding-top: 1px; }
+  .je .n { font-weight: 650; overflow-wrap: anywhere; }
+  .je .n small { font-weight: 400; color: var(--muted); }
+  .je .t { grid-column: 2; display: flex; align-items: center; gap: 6px; font-size: 13px; flex-wrap: wrap; }
+  .je .m { grid-column: 2; font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }
+  .f { display: inline-flex; align-items: center; gap: 5px; font-weight: 650; }
+  .f::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+  .f-ok { color: var(--ok); } .f-warning { color: var(--warning); } .f-critical { color: var(--critical); } .f-unknown { color: var(--unknown); }
+  .vide { padding: 18px; color: var(--muted); text-align: center; }
+</style>
+{% endblock %}
+
+{% block content %}
+<h1 class="page-title">Journal des changements</h1>
+<p class="page-lead">Chaque changement de feu d'un contrôle, du plus récent au plus ancien ({{ limite }} derniers).</p>
+
+<form class="filtre" method="get" action="/journal">
+  <label class="lbl" for="domaine" style="margin:0">Domaine</label>
+  <select class="field" id="domaine" name="domaine" onchange="this.form.submit()">
+    <option value="">Tous</option>
+    {% for d in domaines %}<option value="{{ d }}" {{ 'selected' if d == domaine }}>{{ d }}</option>{% endfor %}
+  </select>
+  <noscript><button class="btn" type="submit">Filtrer</button></noscript>
+</form>
+
+{% if not lignes %}
+<div class="card vide">Aucun changement enregistré{% if domaine %} pour ce domaine{% endif %}.</div>
+{% else %}
+{% set ns = namespace(jour='') %}
+{% for l in lignes %}
+  {% set j = l.at|paris('%d/%m/%Y') %}
+  {% if j != ns.jour %}
+    {% if ns.jour %}</ul></div>{% endif %}
+    {% set ns.jour = j %}
+    <div class="jour">{{ j }}</div>
+    <div class="card"><ul class="jl">
+  {% endif %}
+  <li class="je">
+    <span class="h">{{ l.at|paris('%H:%M') }}</span>
+    <span class="n">{{ l.nom }} {% if l.categorie %}<small>· {{ l.categorie }}</small>{% endif %}</span>
+    <span class="t">
+      {% if l.avant %}<span class="f f-{{ l.avant }}">{{ l.avant_fr }}</span> →{% else %}<span style="color:var(--muted)">Premier relevé :</span>{% endif %}
+      <span class="f f-{{ l.etat }}">{{ l.etat_fr }}</span>
+    </span>
+    {% if l.message %}<span class="m">{{ l.message }}</span>{% endif %}
+  </li>
+  {% if loop.last %}</ul></div>{% endif %}
+{% endfor %}
+{% endif %}
+{% endblock %}

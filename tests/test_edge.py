@@ -571,3 +571,20 @@ def test_mise_a_jour_refusee_sans_mot_de_passe(client, tmp_path):
     client.app.state.maj_dir = tmp_path
     r = client.post("/parametres/maj", follow_redirects=False)
     assert r.headers["location"] == "/parametres" and not (tmp_path / "demande").exists()
+
+
+def test_journal_des_changements(dispatcher):
+    """Mode expert : chaque changement de feu, avec l'état précédent ; refusé sans mot de passe."""
+    app, c = _admin_client(dispatcher)
+    for st in (Status.OK, Status.CRITICAL, Status.CRITICAL, Status.OK):
+        c.post("/api/v1/ingest", json=payload(st), headers=AUTH)
+    html = c.get("/journal").text
+    assert html.count('class="je"') == 3                      # 3 changements (la mesure identique ne compte pas)
+    assert "Premier relevé" in html and 'f-critical">Critique</span> →' in html
+    assert 'href="/journal"' in c.get("/").text
+    assert c.get("/journal?domaine=Inexistant").text.count('class="je"') == 0
+
+
+def test_journal_refuse_sans_mot_de_passe(client):
+    r = client.get("/journal", follow_redirects=False)
+    assert r.status_code == 303 and "/parametres" in r.headers["location"]
