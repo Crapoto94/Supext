@@ -77,6 +77,8 @@ templates.env.globals["LABELS"] = {
     "nas_total": "NAS", "nas_ok": "Sans anomalie", "nas_a_surveiller": "À surveiller", "nas_en_defaut": "En défaut",
     "nas": "NAS", "modele": "Modèle", "remplissage_pct": "Remplissage (%)", "disques": "Disques",
     "erreurs_lecture": "Erreurs de lecture (cumul)",
+    "ville_en_ligne": "Postes de la ville allumés", "ville_total": "Postes de la ville",
+    "ecoles_en_ligne": "Postes des écoles allumés", "ecoles_total": "Postes des écoles",
     "veeam_jobs_total": "Jobs Veeam", "vm_protegees": "VM protégées", "vm_a_jour": "VM sauvegardées dans leur délai",
     "vm_en_retard": "VM sans sauvegarde récente", "vm_sans_sauvegarde_recente": "VM sans sauvegarde récente",
     "job": "Job", "derniere_sauvegarde": "Dernière sauvegarde", "critique": "Job critique",

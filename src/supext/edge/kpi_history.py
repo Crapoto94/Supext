@@ -26,7 +26,7 @@ log = logging.getLogger("supext.kpi_history")
 # (nom, durée d'un seau en secondes, nombre de seaux)
 LEVELS: tuple[tuple[str, int, int], ...] = (("fin", 600, 1008), ("moyen", 7200, 840), ("long", 86400, 400))
 # Période demandée -> (niveau, durée affichée en secondes)
-RANGES: dict[str, tuple[int, int]] = {"24h": (0, 86400), "7j": (0, 7 * 86400), "30j": (1, 30 * 86400),
+RANGES: dict[str, tuple[int, int]] = {"4h": (0, 4 * 3600), "24h": (0, 86400), "7j": (0, 7 * 86400), "30j": (1, 30 * 86400),
                                       "90j": (1, 70 * 86400), "1an": (2, 365 * 86400)}
 MAX_SERIES = 400
 MAX_BYTES = 96 * 1024 * 1024  # plafond dur du fichier
