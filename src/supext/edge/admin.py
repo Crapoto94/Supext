@@ -26,10 +26,25 @@ from .ui_rules import SEUILS, normalize_phone
 router = APIRouter(dependencies=[Depends(current_user)])
 
 
+def _secret_persistant() -> str:
+    """Clé de signature des sessions gardée dans data/ : une session expert survit aux redémarrages et mises à jour."""
+    p = Path(os.environ.get("SUPEXT_SECRET_FILE", "data/admin_secret"))
+    try:
+        if p.exists() and len(v := p.read_text(encoding="utf-8").strip()) >= 32:
+            return v
+        p.parent.mkdir(parents=True, exist_ok=True)
+        v = secrets.token_hex(32)
+        p.write_text(v, encoding="utf-8")
+        os.chmod(p, 0o600)
+        return v
+    except OSError:
+        return secrets.token_hex(32)
+
+
 def _secret(request: Request) -> str:
     app = request.app
     if not getattr(app.state, "admin_secret", None):
-        app.state.admin_secret = app.state.settings.secret_key or secrets.token_hex(32)
+        app.state.admin_secret = app.state.settings.secret_key or _secret_persistant()
     return app.state.admin_secret
 
 

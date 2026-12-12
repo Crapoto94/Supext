@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import os
 
-os.environ.setdefault("SUPEXT_SANS_GIT", "1")  # pas d'appel à GitHub pendant les tests
+os.environ.setdefault("SUPEXT_SANS_GIT", "1")
+import tempfile  # noqa: E402
+os.environ.setdefault("SUPEXT_SECRET_FILE", os.path.join(tempfile.mkdtemp(), "admin_secret"))  # pas d'appel à GitHub pendant les tests
 
 import pytest
 from fastapi.testclient import TestClient

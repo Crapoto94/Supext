@@ -121,6 +121,8 @@
   .rows li.fp .r-title { text-decoration: line-through; color: var(--muted); }
   .srow.s-surch { --c: var(--surch); border-color: color-mix(in srgb, var(--surch) 40%, var(--line)); }
   .problem.s-surch { border-left-color: var(--surch); }
+  .pourquoi { margin: 8px 0; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--surface-2, color-mix(in srgb, var(--warning-soft) 45%, transparent)); font-size: 14px; }
+  .pourquoi ul { margin: 4px 0 0; padding-left: 18px; } .pourquoi li { overflow-wrap: anywhere; }
   .fp-form { margin-top: 6px; font-size: 13px; }
   .fp-form > summary { cursor: pointer; width: max-content; list-style: none; min-height: 34px; padding: 6px 12px; font-size: 13px; }
   .fp-form > summary::-webkit-details-marker { display: none; }
@@ -157,7 +159,7 @@
   .histo-chart .ln2 { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 3; }
   .histo-chart .ln-b, .histo-chart .ln-c { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
   .histo-chart .ln-b { stroke: var(--surch); } .histo-chart .ln-c { stroke: var(--ok); }
-  .histo-series { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 10px; }
+  .histo-series { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 12px 0 0; }
   .histo-sep i, .histo-leg i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; background: var(--accent); }
   .histo-sep i.c1, .histo-leg i.c1 { background: var(--surch); } .histo-sep i.c2, .histo-leg i.c2 { background: var(--ok); }
   .histo-sep { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; white-space: nowrap; }
@@ -259,6 +261,27 @@
 {%- endmacro %}
 
 {# Une ligne de liste : point d'état, nom, informations secondaires, état et heure à droite. #}
+{# Pourquoi le feu n'est pas vert : raisons publiées par l'indicateur (details._pourquoi), sinon les
+   éléments en anomalie de ses listes. Sujet surchargé : éléments restants + raisons du feu de base. #}
+{% macro pourquoi(x) %}
+  {% if x.status != 'ok' and x.details is mapping %}
+    {% set d = x.details %}{% set pq = [] %}
+    {% if not x.surcharge and d.get('_pourquoi') %}{% for l in d.get('_pourquoi') %}{% set _ = pq.append(l) %}{% endfor %}
+    {% else %}
+      {% for k, v in d.items() if not k.startswith('_') and v is iterable and v is not string and v is not mapping %}
+        {% for it in v if it is mapping and it.get('feu') not in (none, 'vert') and not it.get('faux_positif') %}
+          {% set _ = pq.append((it.get('nom') or it.get('titre') or '?') ~ ((' : ' ~ (ETATS.get(it.etat) or it.etat)) if it.get('etat') else '')) %}
+        {% endfor %}
+      {% endfor %}
+      {% if x.surcharge %}{% for l in ((d.get('_surcharge') or {}).get('pourquoi_base') or []) %}{% set _ = pq.append(l) %}{% endfor %}{% endif %}
+    {% endif %}
+    {% if pq %}
+    <div class="pourquoi"><strong>Pourquoi {{ 'ce rouge' if x.status == 'critical' else ('cet avertissement' if x.status == 'warning' else 'cet état') }}{{ ' (hors faux positifs déclarés)' if x.surcharge }} :</strong>
+      <ul>{% for l in pq[:8] %}<li>{{ l }}</li>{% endfor %}{% if pq|length > 8 %}<li>… et {{ pq|length - 8 }} autre(s)</li>{% endif %}</ul></div>
+    {% endif %}
+  {% endif %}
+{% endmacro %}
+
 {% macro fp_form(chk, k, it) %}
         <details class="fp-form"><summary class="btn">Déclarer faux positif…</summary>
           <form method="post" action="/ui/faux-positif">
@@ -341,9 +364,10 @@
 
 {# Détail d'un contrôle : chiffres clés, listes dépliables, puis informations techniques repliées. #}
 {% macro render_details(d, cle, chk=none) %}
+  {% set masq = ((d.get('_parcs') or {}).get('masquer') or []) if d is mapping else [] %}
   {% set surch = (d.get('_surcharge') or {}).get('listes') or [] %}
   {% set stats = [] %}{% set lists = [] %}{% set tech = [] %}
-  {% for k, v in d.items() if not k.startswith('_') and v is not none %}
+  {% for k, v in d.items() if not k.startswith('_') and v is not none and k not in masq %}
     {% if v is number and v is not sameas true and v is not sameas false %}{% set _ = stats.append((k, v)) %}
     {% elif v is iterable and v is not string and v is not mapping %}
       {% if v %}{% set _ = lists.append((k, v)) %}{% endif %}
@@ -354,7 +378,7 @@
   {% if nonzero %}
   <div class="stats">
     {% for k, v in nonzero %}
-    <div class="stat"><div class="v num">{{ v }}</div><div class="k">{{ label(k) }}</div></div>
+    <div class="stat" data-k="{{ k }}"><div class="v num">{{ v }}</div><div class="k">{{ label(k) }}</div></div>
     {% endfor %}
   </div>
   {% endif %}
@@ -447,6 +471,7 @@
         <span class="pill p-{{ vs(p) }}">{{ vl(p) }}</span>
       </div>
       <p class="msg">{{ p.message }}</p>
+      {{ pourquoi(p) }}
       <div class="when">Depuis {{ p.since }} ({{ p.since_dt|paris('%d/%m à %H:%M') }})</div>
       {% set lst = (p.details or {}).get('_surcharge', {}).get('listes', []) if p.details is mapping else [] %}
       {% if expert and lst %}
@@ -511,22 +536,24 @@
           </div>
           {% endif %}
           <p class="msg" style="{{ 'margin-top:0' if items|length == 1 and i.name == c.category }}">{{ i.message }}</p>
+          {{ pourquoi(i) }}
           <div class="when">Mesuré à {{ i.measured_dt|paris('%H:%M:%S') }} · reçu il y a {{ i.age }}{% if i.status != 'ok' %} · dans cet état depuis {{ i.since }}{% endif %}</div>
+          {% set pc = (i.details or {}).get('_parcs') if i.details is mapping else none %}
+          {% if pc and pc.choix %}
+          <div class="parcs histo-series" role="group" aria-label="Parc affiché" data-cle="{{ i.source }}|{{ i.key }}" data-parcs="{{ pc|tojson|forceescape }}">
+            <span class="small muted">Parc :</span>
+            {% for ch in pc.choix %}
+            <label class="histo-sep"><input type="checkbox" class="parc-cb" value="{{ ch.id }}" {{ 'checked' if ch.defaut }}><i class="c{{ loop.index0 }}"></i>{{ ch.libelle }}</label>
+            {% endfor %}
+          </div>
+          {% endif %}
           <details class="histo" data-id="{{ cle }}-{{ i.key }}-histo" data-source="{{ i.source }}" data-key="{{ i.key }}">
             <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></svg>
               <span>Historique</span>{{ chevron() }}</summary>
             <div class="histo-body">
               <div class="histo-ctl">
                 <select class="field histo-metric" aria-label="Courbe affichée"></select>
-              </div>
-              {% for sp in ((i.details or {}).get('_separations') or []) if i.details is mapping %}
-              <div class="histo-series" role="group" aria-label="Courbes affichées">
-                {% for se in [{'metric': '', 'libelle': 'Total'}] + sp.series %}
-                <label class="histo-sep"><input type="checkbox" class="histo-cb" checked value="{{ se.metric }}" data-libelle="{{ se.libelle }}" data-c="{{ loop.index0 }}"><i class="c{{ loop.index0 }}"></i>{{ se.libelle }}</label>
-                {% endfor %}
-              </div>
-              {% endfor %}
-              <div class="histo-ctl">
+
                 <div class="seg" role="group" aria-label="Période">
                   {% for r, l in [('4h', '4 h'), ('24h', '24 h'), ('7j', '7 j'), ('30j', '30 j'), ('1an', '1 an')] %}
                   <button type="button" class="seg-b{{ ' on' if r == '24h' }}" data-range="{{ r }}">{{ l }}</button>
@@ -557,6 +584,7 @@
         <span class="pill p-{{ vs(p) }}">{{ vl(p) }}</span>
       </div>
       <p class="msg">{{ p.message }}</p>
+      {{ pourquoi(p) }}
       <div class="when">Depuis {{ p.since }} ({{ p.since_dt|paris('%d/%m à %H:%M') }})</div>
       {% set lst = (p.details or {}).get('_surcharge', {}).get('listes', []) if p.details is mapping else [] %}
       {% if expert and lst %}
@@ -600,6 +628,7 @@
   const filtres = {};
 
   function init() {
+    document.querySelectorAll('.parcs').forEach(parcsAppliquer);
     document.querySelectorAll('details[data-id]').forEach(d => {
       const id = d.dataset.id;
       if (ouverts.has(id)) d.open = true;
@@ -656,14 +685,11 @@
     select.value = sel.metric;
     d.querySelectorAll('.seg-b').forEach(b => b.classList.toggle('on', b.dataset.range === sel.range));
     const box = d.querySelector('.histo-chart'), info = d.querySelector('.histo-info');
-    // Case « séparer » : une courbe par sous-ensemble (ex. ville / écoles) au lieu de la courbe choisie.
-    const grp = d.querySelector('.histo-series');
-    if (grp) grp.hidden = sel.metric !== '';
+    // Parcs cochés (ex. ville / écoles) : une courbe chacun, sur la courbe « État du KPI ».
+    const grp = d.parentElement.querySelector('.parcs');
     if (grp && sel.metric === '') {
-      sel.off = sel.off || {};
-      const cbs = [...grp.querySelectorAll('.histo-cb')];
-      cbs.forEach(cb => { cb.checked = !sel.off[cb.value]; });
-      const defs = cbs.filter(cb => cb.checked).map(cb => ({ metric: cb.value, libelle: cb.dataset.libelle, c: +cb.dataset.c }));
+      const cfg = JSON.parse(grp.dataset.parcs), coches = parcsCoches(grp);
+      const defs = cfg.choix.map((c, i) => ({ metric: c.metric, libelle: c.libelle, c: i, on: coches.includes(c.id) })).filter(x => x.on);
       const series = await Promise.all(defs.map(async (s) => {
         let pts = [];
         try {
@@ -741,6 +767,22 @@
     svg.addEventListener('pointerleave', () => { tip.style.display = 'none'; cur2.style.display = 'none'; });
   }
 
+  // ---- Choix de parc (ex. ville / écoles) : tuiles chiffrées et courbes suivent ----------------
+  const PARCS_KEY = 'supext-parcs';
+  const parcsMemo = () => { try { return JSON.parse(localStorage.getItem(PARCS_KEY)) || {}; } catch (e) { return {}; } };
+  const parcsCoches = grp => [...grp.querySelectorAll('.parc-cb')].filter(cb => cb.checked).map(cb => cb.value);
+  function parcsAppliquer(grp) {
+    const cfg = JSON.parse(grp.dataset.parcs), memo = parcsMemo()[grp.dataset.cle];
+    if (Array.isArray(memo)) grp.querySelectorAll('.parc-cb').forEach(cb => { cb.checked = memo.includes(cb.value); });
+    const coches = parcsCoches(grp), total = cfg.choix.find(c => c.id === 'total');
+    // Total coché, ou rien de coché : chiffres du parc entier ; sinon somme des parcs cochés.
+    const pris = !coches.length || coches.includes('total') ? (total ? [total] : cfg.choix) : cfg.choix.filter(c => coches.includes(c.id));
+    const k = {};
+    pris.forEach(c => { for (const [n, v] of Object.entries(c.kpis || {})) if (typeof v === 'number') k[n] = (k[n] || 0) + v; });
+    for (const [n, [a, b]] of Object.entries(cfg.pct || {})) k[n] = k[b] ? Math.round(k[a] / k[b] * 1000) / 10 : 0;
+    grp.parentElement.querySelectorAll('.stat[data-k]').forEach(st => { if (st.dataset.k in k) st.querySelector('.v').textContent = k[st.dataset.k]; });
+  }
+
   // Plusieurs courbes superposées (case « séparer ») : légende, survol avec la valeur de chacune.
   function histoTracerMulti(box, info, series, range) {
     box.innerHTML = ''; info.textContent = '';
@@ -793,9 +835,12 @@
   }
 
   document.addEventListener('change', e => {
-    if (!e.target.matches?.('.histo-cb')) return;
-    const d = e.target.closest('.histo'), sel = (histoSel[d.dataset.source + '|' + d.dataset.key] ||= { metric: '', range: '24h' });
-    (sel.off ||= {})[e.target.value] = !e.target.checked; histoCharger(d);
+    if (!e.target.matches?.('.parc-cb')) return;
+    const grp = e.target.closest('.parcs'), memo = parcsMemo();
+    memo[grp.dataset.cle] = parcsCoches(grp);
+    localStorage.setItem(PARCS_KEY, JSON.stringify(memo));
+    parcsAppliquer(grp);
+    const d = grp.parentElement.querySelector('details.histo'); if (d?.open) histoCharger(d);
   });
 
   // toggle ne remonte pas : écoute en phase de capture. Les boutons de période et la liste de courbes passent par la délégation.

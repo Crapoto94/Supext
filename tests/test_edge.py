@@ -326,7 +326,7 @@ def test_cookie_admin_falsifie_refuse():
     cookie = make_admin_cookie("secret", 1000)
     assert admin_cookie_valid("secret", cookie, 1001)
     assert not admin_cookie_valid("autre", cookie, 1001)
-    assert not admin_cookie_valid("secret", cookie, 1000 + 7200)  # expiré
+    assert not admin_cookie_valid("secret", cookie, 1000 + 8 * 86400)  # expiré (au-delà d'une semaine)
     assert not admin_cookie_valid("secret", "9999999999.abc", 1001)
 
 
@@ -659,19 +659,38 @@ def test_mise_a_jour_affiche_version_git(dispatcher):
     assert "GitHub injoignable" in c.get("/parametres").text
 
 
-def test_courbe_separee_et_4h(expert_client):
-    seps = [{"libelle": "Séparer écoles / ville", "series": [
-        {"metric": "ville_en_ligne", "total": "ville_total", "libelle": "Ville"},
-        {"metric": "ecoles_en_ligne", "total": "ecoles_total", "libelle": "Écoles"}]}]
+def test_parcs_et_4h(expert_client):
+    tout = {"total": 912, "en_ligne": 125, "hors_ligne": 787, "pct_en_ligne": 13.7, "windows_11": 802, "windows_10": 110}
+    parcs = {"choix": [
+        {"id": "total", "libelle": "Total", "defaut": False, "metric": "", "kpis": tout},
+        {"id": "ville", "libelle": "Ville", "defaut": True, "metric": "ville_en_ligne", "kpis": dict(tout, total=747, en_ligne=104)},
+        {"id": "ecoles", "libelle": "Écoles", "defaut": True, "metric": "ecoles_en_ligne", "kpis": dict(tout, total=165, en_ligne=21)}],
+        "pct": {"pct_en_ligne": ["en_ligne", "total"]}, "masquer": ["ville_en_ligne", "ecoles_en_ligne"]}
     p = IngestPayload(core_id="core-test", results=[CheckResult(
         source="sante", key="indicateur:postes", name="Postes de travail", category="Postes", status=Status.OK,
-        message="125/912", details={"ville_en_ligne": 105, "ecoles_en_ligne": 20, "_separations": seps})])
+        message="125/912", details={**tout, "ville_en_ligne": 104, "ecoles_en_ligne": 21, "_parcs": parcs})])
     expert_client.post("/api/v1/ingest", json=p.model_dump(mode="json"), headers=AUTH)
     html = expert_client.get("/").text
-    # Une case cochée par courbe : Total, Ville, Écoles, sur le même graphique
-    for m, lib in (("", "Total"), ("ville_en_ligne", "Ville"), ("ecoles_en_ligne", "Écoles")):
-        assert f'class="histo-cb" checked value="{m}" data-libelle="{lib}"' in html
-    assert 'data-range="4h"' in html and "histo-split" not in html
+    # Total décoché par défaut, Ville et Écoles cochés ; tuiles repérées pour suivre le parc choisi
+    assert 'class="parc-cb" value="total" >' in html
+    assert 'class="parc-cb" value="ville" checked>' in html and 'class="parc-cb" value="ecoles" checked>' in html
+    assert 'data-k="en_ligne"' in html and 'data-k="ville_en_ligne"' not in html   # séries de parc masquées des tuiles
+    assert 'data-range="4h"' in html and "&#34;pct_en_ligne&#34;" in html
     r = expert_client.get("/api/v1/kpi/history", params={"source": "sante", "key": "indicateur:postes",
                                                          "metric": "ecoles_en_ligne", "range": "4h"}).json()
-    assert r["points"] and r["points"][-1]["v"] == 20
+    assert r["points"] and r["points"][-1]["v"] == 21
+
+
+def test_pourquoi_et_session_d_une_semaine(expert_client):
+    from supext.edge.auth import ADMIN_SESSION_SECONDS
+    assert ADMIN_SESSION_SECONDS == 7 * 86400
+    p = IngestPayload(core_id="core-test", results=[
+        CheckResult(source="sante", key="indicateur:postes", name="Postes de travail", category="Postes", status=Status.WARNING,
+                    message="125/912", details={"_pourquoi": ["110 poste(s) encore sous Windows 10"]}),
+        CheckResult(source="sante", key="indicateur:nas", name="NAS", category="NAS", status=Status.WARNING,
+                    message="1/2", details={"nas": [{"nom": "NAS-FTP", "feu": "orange", "etat": "jamais relevé"},
+                                                    {"nom": "NAS-OK", "feu": "vert"}]})])
+    expert_client.post("/api/v1/ingest", json=p.model_dump(mode="json"), headers=AUTH)
+    html = expert_client.get("/").text
+    assert "Pourquoi cet avertissement" in html and "110 poste(s) encore sous Windows 10" in html
+    assert "<li>NAS-FTP : jamais relevé</li>" in html and "<li>NAS-OK" not in html   # repli : éléments en anomalie

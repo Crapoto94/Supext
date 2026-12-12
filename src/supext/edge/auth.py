@@ -61,7 +61,7 @@ async def current_user(request: Request) -> str:
 # ---------------------------------------------------------------------------
 
 ADMIN_COOKIE = "supext_admin"
-ADMIN_SESSION_SECONDS = 3600
+ADMIN_SESSION_SECONDS = 7 * 86400  # une semaine
 
 
 def _sign(secret: str, payload: str) -> str:
