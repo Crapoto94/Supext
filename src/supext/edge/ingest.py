@@ -56,6 +56,10 @@ def reappliquer(session: Session, source: str, key: str, now: datetime) -> None:
                                       details=d, measured_at=state.measured_at), now, state.core_id)
 
 
+# Indicateurs retirés à la demande de la DSI (« Fraîcheur des sources », 12/12/2026).
+RETIRES = {"indicateur:fraicheur"}
+
+
 def apply_payload(session: Session, payload: IngestPayload, now: datetime | None = None) -> int:
     now = now or naive_utc()
     hb = session.get(CoreHeartbeat, payload.core_id)
@@ -65,7 +69,11 @@ def apply_payload(session: Session, payload: IngestPayload, now: datetime | None
     hb.last_seen = now
     hb.last_count = len(payload.results)
     for r in payload.results:
+        if r.key in RETIRES:
+            continue
         apply_result(session, r, now, payload.core_id)
+    # Indicateurs retirés du tableau de bord : effacés sans attendre la purge (30 j).
+    session.execute(delete(CheckState).where(CheckState.key.in_(RETIRES)))
     return len(payload.results)
 
 

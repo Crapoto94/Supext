@@ -748,3 +748,11 @@ def test_seuils_postes_nuit_par_defaut_et_admin(expert_client):
     assert _postes_nuit(expert_client, 35)["status"] == "warning"
     bad = expert_client.post("/parametres/seuils/enregistrer", data={"postes_nuit_orange_pct": "50", "postes_nuit_rouge_pct": "40"}, follow_redirects=False)
     assert "rouge" in bad.headers.get("location", "")
+
+
+def test_indicateur_fraicheur_retire(client):
+    p = IngestPayload(core_id="core-test", results=[CheckResult(
+        source="sante", key="indicateur:fraicheur", name="Fraîcheur des sources", category="Fraîcheur des sources",
+        status=Status.WARNING, message="x", details={"sources_total": 2})])
+    client.post("/api/v1/ingest", json=p.model_dump(mode="json"), headers=AUTH)
+    assert all(c["key"] != "indicateur:fraicheur" for c in client.get("/api/v1/checks").json())
