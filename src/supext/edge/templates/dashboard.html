@@ -120,7 +120,7 @@
   .r-main { flex: 1; min-width: 0; }
   .r-title { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
   .r-sub { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-  .r-side { flex: none; text-align: right; font-size: 12.5px; color: var(--muted); }
+  .r-side { flex: 0 1 auto; max-width: 40%; text-align: right; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
   .r-side .etat { display: block; font-weight: 600; color: var(--text-2); }
   .empty-filter { padding: 14px 12px; color: var(--muted); font-size: 14px; display: none; }
 
@@ -241,7 +241,9 @@
   {% if it is mapping %}
     {% set feu = it.get('feu') or defaut %}
     {% set quand = it.get('derniere_remontee') or it.get('derniere_mesure') %}
-    {% set extra = [] %}
+    {% set etat_txt = (ETATS.get(it.etat) or it.etat|string|replace('_', ' ')) if it.get('etat') else '' %}
+    {% set etat_long = etat_txt|length > 24 %}
+    {% set extra = [etat_txt] if etat_long else [] %}
     {% for c, v in it.items() if c not in ROW_SKIP and v not in (none, '') %}
       {% if c == 'alias' and v is mapping %}{% set _ = extra.append(v.values()|join(' · ')) %}
       {% elif c == 'demandeur' %}{% set _ = extra.append('Demandé par ' ~ v) %}
@@ -256,8 +258,9 @@
         {% if extra %}<div class="r-sub">{{ extra|unique|join(' · ') }}</div>{% endif %}
       </div>
       <div class="r-side">
-        {% if it.get('etat') %}<span class="etat">{{ ETATS.get(it.etat) or it.etat|replace('_', ' ') }}</span>{% endif %}
-        {% if quand %}<span class="num">{{ quand|paris('%H:%M') }}</span>{% endif %}
+        {% if etat_txt and not etat_long %}<span class="etat">{{ etat_txt }}</span>{% endif %}
+        {# Une mesure d'un autre jour affiche sa date, pas seulement l'heure. #}
+        {% if quand %}<span class="num">{{ quand|paris('%H:%M') if quand|paris('%d/%m/%Y') == now|paris('%d/%m/%Y') else quand|paris('%d/%m/%Y') }}</span>{% endif %}
       </div>
     </li>
   {% else %}
@@ -271,7 +274,9 @@
   <details class="list" data-id="{{ cle }}-{{ k }}" {% if (ko and items|length <= 30) or k in ("majeurs_liste", "derniers_tickets") %}open{% endif %}>
     <summary>
       <span>{{ label(k) }}</span><span class="n num">{{ items|length }}</span>
-      {% if ko and k != 'derniers_tickets' %}<span class="pill p-critical">{{ ko|length }} en anomalie</span>{% endif %}
+      {% set rouges = ko|selectattr('feu', 'equalto', 'rouge')|list %}
+      {% if rouges and k != 'derniers_tickets' %}<span class="pill p-critical">{{ rouges|length }} en anomalie</span>{% endif %}
+      {% if ko|length > rouges|length and k != 'derniers_tickets' %}<span class="pill p-warning">{{ ko|length - rouges|length }} à surveiller</span>{% endif %}
       {{ chevron() }}
     </summary>
     {% if items|length > 12 %}

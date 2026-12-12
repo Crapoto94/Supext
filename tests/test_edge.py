@@ -75,7 +75,24 @@ def test_dashboard_listes_detaillees(expert_client):
     assert "Applications vibecodées · 2" in html and "API externes du hub · 1" in html
     assert "1 en anomalie" in html
     assert html.index("Alpha") < html.index("Zeta")          # anomalie en tête
-    assert ">12:00<" in html                                     # 10:00 UTC = 12:00 à Paris (été)
+    assert ">01/07/2026<" in html                                # mesure d'un autre jour : la date, pas l'heure
+
+
+def test_liste_motif_long_et_oranges(expert_client):
+    """Un motif long passe sous le nom (le nom garde sa largeur) ; des oranges seuls sont « à surveiller »."""
+    from datetime import datetime, timezone
+    motif = "jamais relevé par Studio IRS, connexion refusée (identifiants à vérifier)"
+    nas = [{"nom": "NAS-FTP", "feu": "orange", "etat": motif},
+           {"nom": "NAS-OK", "feu": "vert", "etat": "ok",
+            "derniere_mesure": datetime.now(timezone.utc).replace(hour=10, minute=0).isoformat()}]
+    p = IngestPayload(core_id="core-test", results=[
+        CheckResult(source="sante", key="indicateur:nas", name="NAS (stockage)", category="NAS",
+                    status=Status.WARNING, message="1/2", details={"nas_total": 2, "nas": nas})])
+    expert_client.post("/api/v1/ingest", json=p.model_dump(mode="json"), headers=AUTH)
+    html = expert_client.get("/").text
+    assert "1 à surveiller" in html and "en anomalie" not in html
+    assert f'<div class="r-sub">{motif}' in html and f'<span class="etat">{motif}' not in html
+    assert '<span class="etat">OK</span>' in html or '<span class="etat">ok</span>' in html
 
 
 def _ingere(client, *couples):
