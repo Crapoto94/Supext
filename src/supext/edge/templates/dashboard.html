@@ -215,25 +215,25 @@
   .s-sec { display: flex; align-items: baseline; gap: 8px; margin: 12px 2px 6px; font-size: 12px; font-weight: 800; letter-spacing: .06em;
            text-transform: uppercase; color: var(--muted); }
   .s-sec .n { font-variant-numeric: tabular-nums; }
-  .srows { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
+  .srows { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .srows > li { min-width: 0; }
-  .simple:not(.tout) .srows > li.plus { display: none; }
-  .simple.tout .srows > li.groupe { display: none; }
-  .srow { --c: var(--unknown); width: 100%; min-height: 52px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
-          column-gap: 10px; padding: 7px 12px; cursor: pointer; text-align: left; color: var(--text);
-          background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--c); border-radius: 12px; box-shadow: var(--shadow);
+  /* Tuile : feu et étiquette, nom du domaine (deux lignes au plus), puis depuis quand. */
+  .srow { --c: var(--unknown); width: 100%; height: 100%; min-height: 76px; display: flex; flex-direction: column; align-items: stretch; gap: 3px;
+          padding: 8px 9px 7px; cursor: pointer; text-align: left; color: var(--text);
+          background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--c); border-radius: 12px; box-shadow: var(--shadow);
           transition: transform .12s; -webkit-tap-highlight-color: transparent; }
-  .srow:active { transform: scale(.98); }
+  .srow:active { transform: scale(.97); }
   .srow:hover { background: var(--surface-2); }
-  .srow .dot { background: var(--c); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 18%, transparent); }
-  .srow .txt { min-width: 0; display: flex; flex-direction: column; }
-  .srow .nom { font-size: 15px; font-weight: 700; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .srow .sub { font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .srow .tag { font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 99px; color: var(--c); background: color-mix(in srgb, var(--c) 13%, var(--surface)); white-space: nowrap; }
+  .srow .hd { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+  .srow .dot { width: 9px; height: 9px; background: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 18%, transparent); }
+  .srow .nom { font-size: 13px; font-weight: 700; line-height: 1.2; overflow-wrap: break-word; hyphens: auto;
+               display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .srow .sub { margin-top: auto; font-size: 11.5px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .srow .tag { font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 99px; color: var(--c); background: color-mix(in srgb, var(--c) 13%, var(--surface));
+               white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .srow.s-ok { --c: var(--ok); } .srow.s-warning { --c: var(--warning); } .srow.s-critical { --c: var(--critical); }
-  .srow.s-critical { background: linear-gradient(90deg, color-mix(in srgb, var(--critical) 9%, var(--surface)), var(--surface) 70%); }
+  .srow.s-critical { background: linear-gradient(180deg, color-mix(in srgb, var(--critical) 10%, var(--surface)), var(--surface) 75%); }
   .srow.s-critical .dot { animation: pulse 1.6s infinite; }
-  .srow.s-groupe { --c: var(--warning); }
   .sok { list-style: none; margin: 0; padding: 6px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 6px;
          background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
   .sok > li { min-width: 0; }
@@ -263,7 +263,7 @@
   .sheet .when { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
   .sheet-act { display: grid; gap: 6px; margin-top: 16px; }
   .srow:focus-visible, .sok button:focus-visible, .repere.lien:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  @media (min-width: 720px) { .sok { grid-template-columns: repeat(3, minmax(0, 1fr)); } .srow .nom { font-size: 16px; } }
+  @media (min-width: 720px) { .sok { grid-template-columns: repeat(3, minmax(0, 1fr)); } .srow .nom { font-size: 15px; } .srow { min-height: 84px; padding: 10px 12px 9px; } }
   @media (min-width: 960px) {
     .simple { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 24px; align-items: start; }
     .sok { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -521,31 +521,19 @@
 {% set a_traiter = doms|rejectattr('status', 'equalto', 'ok')|list %}
 {% set au_vert = doms|selectattr('status', 'equalto', 'ok')|list %}
 {% set TAG = {'critical': 'Incident', 'warning': 'Attention', 'unknown': 'Inconnu', 'surch': 'Faux positif'} %}
-{# Au-delà de 4 sujets, les suivants se regroupent dans une carte « +N » qui les déplie. #}
-{% set coupe = 3 if a_traiter|length > 4 else 4 %}
 <section class="simple v-simple" data-expert="{{ 1 if expert else 0 }}" aria-label="État par domaine">
   {% if a_traiter %}
   <div>
     <h2 class="s-sec">À traiter <span class="n">{{ a_traiter|length }}</span></h2>
     <ul class="srows">
     {% for c in a_traiter %}
-      {% set agg = (c.compteurs.values()|list|first) if c.compteurs else none %}
-      <li{% if loop.index > coupe %} class="plus"{% endif %}><button type="button" class="srow s-{{ vs(c) }}" data-cible="dom-{{ c.category }}" onclick="voirRaison(this)" aria-haspopup="dialog"
+      <li><button type="button" class="srow s-{{ vs(c) }}" data-cible="dom-{{ c.category }}" onclick="voirRaison(this)" aria-haspopup="dialog"
                   aria-label="{{ c.category }} : {{ vl(c) }}{% if c.depuis %} {{ c.depuis }}{% endif %}. Voir la raison">
-        <span class="dot"></span>
-        <span class="txt"><span class="nom">{{ c.category }}</span>
-          {% if c.depuis or agg %}<span class="sub">{{ c.depuis or '' }}{% if c.depuis and agg %} · {% endif %}{% if agg %}<span class="num">{{ agg.ok }}/{{ agg.total }}</span> {{ c.compteurs.keys()|list|first }}{% endif %}</span>{% endif %}</span>
-        <span class="tag">{{ TAG.get(vs(c)|trim, 'Attention') }}</span>
+        <span class="hd"><span class="dot"></span><span class="tag">{{ TAG.get(vs(c)|trim, 'Attention') }}</span></span>
+        <span class="nom">{{ c.category }}</span>
+        {% if c.depuis %}<span class="sub">{{ c.depuis }}</span>{% endif %}
       </button></li>
     {% endfor %}
-    {% if a_traiter|length > coupe %}{% set reste = a_traiter[coupe:] %}
-      <li class="groupe"><button type="button" class="srow s-groupe" onclick="this.closest('.simple').classList.add('tout')" aria-expanded="false"
-                  aria-label="Voir les {{ reste|length }} autres sujets à traiter : {{ reste|map(attribute='category')|join(', ') }}">
-        <span class="dot"></span>
-        <span class="txt"><span class="nom">{{ reste|map(attribute='category')|join(' · ') }}</span><span class="sub">Toucher pour voir les {{ reste|length }} autres sujets</span></span>
-        <span class="tag">+{{ reste|length }}</span>
-      </button></li>
-    {% endif %}
     </ul>
   </div>
   {% endif %}
