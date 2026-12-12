@@ -72,6 +72,8 @@ templates.env.globals["LABELS"] = {
     "vm_total": "VM", "vm_allumees": "VM allumées", "vm_eteintes": "VM éteintes",
     "conteneurs_total": "Conteneurs", "conteneurs_actifs": "Conteneurs actifs", "conteneurs_arretes": "Conteneurs arrêtés",
     "conteneurs_en_mauvaise_sante": "Conteneurs en mauvaise santé", "joignables": "Joignables", "injoignables": "Injoignables",
+    "desactivees": "Désactivées dans Studio IRS (non surveillées)", "bases_injoignables": "Bases injoignables",
+    "derniere_mesure": "Dernière mesure",
     "alertes_actives": "Alertes actives", "alertes_critiques": "Alertes critiques", "alertes_avertissement": "Avertissements",
     "incidents_ouverts": "Incidents ouverts", "incidents_critiques": "Incidents critiques",
     "incidents_soc_ouverts": "Incidents SOC ouverts", "vulnerabilites_critiques": "Vulnérabilités critiques",

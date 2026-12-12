@@ -92,3 +92,18 @@ def test_sante_compteur_vue_globale_si():
     assert _compteur({"total": 3, "joignables": 2}, "bases_de_donnees") == {"ok": 2, "total": 3, "unite": "bases"}
     assert _compteur({"sla_total": 841, "sla_en_depassement": 637}, "securite")["ok"] == 204
     assert _compteur({"total": 3, "joignables": 2}) is None  # sans id : pas de devinette
+
+
+def test_sante_base_desactivee_non_comptee():
+    """Une base désactivée dans Studio IRS n'est pas comptée injoignable (feu vert, 4/4)."""
+    from supext.common.models import Status
+    from supext.core.connectors.sante import SanteConnector
+
+    c = SanteConnector({"id": "sante", "url": "http://x", "api_key": "k"})
+    [r] = c.parse({"indicateurs": [{
+        "id": "bases_de_donnees", "libelle": "Bases de données", "feu": "vert",
+        "resume": "4/4 bases joignables · 2 désactivée(s) dans Studio IRS (non surveillée(s))",
+        "details": {"total": 4, "joignables": 4, "injoignables": 0, "desactivees": 2, "bases_injoignables": []},
+    }]})
+    assert r.status == Status.OK
+    assert r.details["_compteur"] == {"ok": 4, "total": 4, "unite": "bases"}
