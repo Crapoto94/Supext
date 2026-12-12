@@ -111,6 +111,8 @@ def _compteur(d: dict[str, Any], ind_id: str = "") -> dict[str, Any] | None:
             return {"ok": int(d.get("en_ligne", 0)), "total": int(d["total"]), "unite": "serveurs en ligne", "info": True}
         if ind_id == "postes" and "total" in d:
             return {"ok": int(d.get("en_ligne", 0)), "total": int(d["total"]), "unite": "postes allumés", "info": True}
+        if ind_id == "sauvegardes" and "vm_protegees" in d:
+            return {"ok": int(d.get("vm_a_jour", 0)), "total": int(d["vm_protegees"]), "unite": "VM sauvegardées dans leur délai"}
         if ind_id == "sauvegardes" and "reussies_24h" in d:
             ok = int(d.get("reussies_24h", 0))
             return {"ok": ok, "total": ok + int(d.get("echecs_24h", 0)), "unite": "sauvegardes (24 h)"}

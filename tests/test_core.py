@@ -113,3 +113,11 @@ def test_sante_compteur_nas():
     from supext.core.connectors.sante import _compteur
     d = {"nas_total": 9, "nas_ok": 5, "nas_a_surveiller": 4, "nas_en_defaut": 0}
     assert _compteur(d, "nas") == {"ok": 5, "total": 9, "unite": "NAS sans anomalie"}
+
+
+def test_sante_compteur_sauvegardes_veeam():
+    from supext.core.connectors.sante import _compteur
+    d = {"vm_protegees": 141, "vm_a_jour": 129, "irs_reussies_24h": 14, "irs_echecs_24h": 23}
+    assert _compteur(d, "sauvegardes") == {"ok": 129, "total": 141, "unite": "VM sauvegardées dans leur délai"}
+    # Ancien format (repli sans inventaire Veeam) toujours compris
+    assert _compteur({"reussies_24h": 14, "echecs_24h": 23}, "sauvegardes")["total"] == 37
