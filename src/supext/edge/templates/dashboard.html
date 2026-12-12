@@ -362,6 +362,9 @@
       {{ chevron() }}
     </summary>
     {% endif %}
+    {% if k in LISTES_EXPORT and chk and expert %}
+    <div class="tools"><a class="btn sm" href="/export/liste.csv?source={{ chk.source|urlencode }}&amp;key={{ chk.key|urlencode }}&amp;liste={{ k }}" download>Exporter en CSV (Excel)</a></div>
+    {% endif %}
     {% if items|length > 12 %}
     <div class="tools"><input class="field filtre" type="search" placeholder="Rechercher dans {{ items|length }} éléments…"
          aria-label="Filtrer la liste {{ label(k) }}" data-id="{{ cle }}-{{ k }}" oninput="filtrer(this)"></div>

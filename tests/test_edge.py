@@ -769,3 +769,18 @@ def test_postes_hors_horaires_bouton_attributaires(expert_client):
     html = expert_client.get("/").text
     assert "Voir les 2 postes allumés et leurs attributaires" in html
     assert "DUPONT JEAN · Mairie" in html and "Écoles · 1" in html
+
+
+def test_export_csv_postes_hors_horaires(expert_client, client):
+    postes = [{"nom": "PO1", "groupe": "Ville", "usager": "DUPONT JEAN", "lieu": "Mairie", "email": "jdupont@example.fr"}]
+    p = IngestPayload(core_id="core-test", results=[CheckResult(
+        source="sante", key="indicateur:postes_nuit", name="Postes allumés hors horaires", category="Postes allumés hors horaires",
+        status=Status.OK, message="x", details={"heures_ouvrees": False, "postes_allumes": 1, "parc_total": 100, "pct_parc": 1,
+                                                 "postes_allumes_liste": postes})])
+    expert_client.post("/api/v1/ingest", json=p.model_dump(mode="json"), headers=AUTH)
+    assert "Exporter en CSV (Excel)" in expert_client.get("/").text
+    r = expert_client.get("/export/liste.csv", params={"source": "sante", "key": "indicateur:postes_nuit", "liste": "postes_allumes_liste"})
+    assert r.status_code == 200 and "attachment" in r.headers["content-disposition"]
+    lignes = r.content.decode("utf-8-sig").splitlines()
+    assert lignes[0] == "Nom;Parc;Usager;Lieu;Adresse mail" and lignes[1] == "PO1;Ville;DUPONT JEAN;Mairie;jdupont@example.fr"
+    assert client.get("/export/liste.csv", params={"source": "sante", "key": "indicateur:postes_nuit", "liste": "postes_allumes_liste"}).status_code == 403

@@ -90,7 +90,7 @@ templates.env.globals["LABELS"] = {
     "sources_en_retard": "Sources en retard ou en erreur", "sources": "Sources", "derniere_mise_a_jour": "Dernière mise à jour",
     "age": "Âge", "heures_ouvrees": "Heures ouvrées", "postes_allumes": "Postes allumés", "ville": "Ville", "ecoles": "Écoles",
     "sans_usager": "Sans usager GLPI", "source_attribution": "Source de l'attribution", "postes_allumes_liste": "Postes allumés",
-    "usager": "Usager", "lieu": "Lieu", "parc": "Parc", "comptes_total": "Comptes", "comptes_actifs": "Comptes actifs",
+    "usager": "Usager", "email": "Adresse mail", "groupe": "Parc", "lieu": "Lieu", "parc": "Parc", "comptes_total": "Comptes", "comptes_actifs": "Comptes actifs",
     "comptes_desactives": "Comptes désactivés", "verrouilles_24h": "Verrouillés en 24 h", "comptes_privilegies": "Comptes à privilèges",
     "privilegies_inactifs": "À privilèges inutilisés (90 j)", "privilegies_mdp_sans_expiration": "À privilèges, mot de passe sans expiration",
     "inactifs_90j": "Inactifs depuis 90 j", "parc_total": "Postes du parc", "pct_parc": "Part du parc allumée (%)", "seuils_pct": "Seuils (%)", "privilegies_inactifs_liste": "Comptes à privilèges inutilisés", "derniere_connexion": "Dernière connexion", "service": "Service", "detail": "Détail", "hote": "Hôte", "cpu_coeurs": "Cœurs", "cpu_ghz": "Puissance CPU (GHz)", "ram_utilisee_go": "RAM utilisée (Go)", "vm": "VM",
@@ -303,6 +303,31 @@ def create_app(settings: EdgeSettings, dispatcher: Any = None, run_loop: bool = 
             "reperes": calcul_reperes(settings.reperes, states),
         })
 
+    @app.get("/export/liste.csv")
+    def export_liste(request: Request, source: str, key: str, liste: str,
+                     session: Session = Depends(db), user: str = Depends(current_user)) -> Response:
+        """Export CSV (Excel) d'une liste d'un indicateur — mode expert seulement (listes nominatives)."""
+        import csv
+        import io
+        from .admin import is_admin
+        if not is_admin(request):
+            raise HTTPException(403, "Mode expert requis")
+        if liste not in LISTES_EXPORT:
+            raise HTTPException(404, "Liste non exportable")
+        st = session.get(CheckState, (source, key))
+        items = [it for it in ((st.details or {}).get(liste) or []) if isinstance(it, dict)] if st else []
+        cols: list[str] = []
+        for it in items:
+            cols += [c for c in it if c not in ROW_SKIP_EXPORT and c not in cols]
+        buf = io.StringIO()
+        w = csv.writer(buf, delimiter=";")
+        w.writerow([str(templates.env.globals["LABELS"].get(c, c)) for c in cols])
+        for it in items:
+            w.writerow(["" if it.get(c) is None else it.get(c) for c in cols])
+        nom = f"{LISTES_EXPORT[liste]}_{to_paris(naive_utc()).strftime('%Y%m%d-%H%M')}.csv"
+        return Response("﻿" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{nom}"', "Cache-Control": "no-store"})
+
     @app.post("/ui/faux-positif")
     def ui_faux_positif(request: Request, source: str = Form(...), key: str = Form(...), liste: str = Form(...),
                         ref: str = Form(...), nom: str = Form(...), motif: str = Form(...),
@@ -402,6 +427,11 @@ def _depuis(dt: datetime, now: datetime) -> str:
     fmt = "%H:%M" if loc.date() == to_paris(now).date() else "%d/%m %H:%M"
     return "depuis " + loc.strftime(fmt)
 
+
+# Listes exportables en CSV depuis le mode expert (nom de fichier sans extension).
+LISTES_EXPORT = {"postes_allumes_liste": "postes_allumes_hors_horaires"}
+ROW_SKIP_EXPORT = {"feu", "ref", "faux_positif"}
+templates.env.globals["LISTES_EXPORT"] = LISTES_EXPORT
 
 # Listes nominatives (personnes, comptes) réservées au mode expert : retirées de l'API sans session expert.
 EXPERT_SEULEMENT = {"privilegies_inactifs_liste", "postes_allumes_liste", "derniers_tickets"}
