@@ -668,8 +668,10 @@ def test_courbe_separee_et_4h(expert_client):
         message="125/912", details={"ville_en_ligne": 105, "ecoles_en_ligne": 20, "_separations": seps})])
     expert_client.post("/api/v1/ingest", json=p.model_dump(mode="json"), headers=AUTH)
     html = expert_client.get("/").text
-    assert 'class="histo-split"' in html and "Séparer écoles / ville" in html and 'data-range="4h"' in html
-    assert "&#34;ville_en_ligne&#34;" in html          # JSON correctement échappé dans l'attribut
+    # Une case cochée par courbe : Total, Ville, Écoles, sur le même graphique
+    for m, lib in (("", "Total"), ("ville_en_ligne", "Ville"), ("ecoles_en_ligne", "Écoles")):
+        assert f'class="histo-cb" checked value="{m}" data-libelle="{lib}"' in html
+    assert 'data-range="4h"' in html and "histo-split" not in html
     r = expert_client.get("/api/v1/kpi/history", params={"source": "sante", "key": "indicateur:postes",
                                                          "metric": "ecoles_en_ligne", "range": "4h"}).json()
     assert r["points"] and r["points"][-1]["v"] == 20

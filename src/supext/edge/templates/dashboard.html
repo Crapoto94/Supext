@@ -155,12 +155,14 @@
   .histo-chart .ax { stroke: var(--line); stroke-width: 1; } .histo-chart .tx { fill: var(--muted); font-size: 10.5px; font-family: var(--font); }
   .histo-chart .ln { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
   .histo-chart .ln2 { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 3; }
-  .histo-chart .ln-b { fill: none; stroke: var(--surch); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .histo-chart .ln-b, .histo-chart .ln-c { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .histo-chart .ln-b { stroke: var(--surch); } .histo-chart .ln-c { stroke: var(--ok); }
+  .histo-series { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 10px; }
+  .histo-sep i, .histo-leg i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; background: var(--accent); }
+  .histo-sep i.c1, .histo-leg i.c1 { background: var(--surch); } .histo-sep i.c2, .histo-leg i.c2 { background: var(--ok); }
   .histo-sep { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; white-space: nowrap; }
   .histo-sep input { width: 18px; height: 18px; }
   .histo-leg { display: inline-flex; align-items: center; gap: 5px; margin-right: 10px; }
-  .histo-leg i { width: 14px; height: 3px; border-radius: 2px; background: var(--accent); display: inline-block; }
-  .histo-leg i.b { background: var(--surch); }
   .histo-chart .area { fill: color-mix(in srgb, var(--accent) 14%, transparent); stroke: none; }
   .histo-chart .band-warning { fill: color-mix(in srgb, var(--warning) 22%, transparent); }
   .histo-chart .band-critical { fill: color-mix(in srgb, var(--critical) 24%, transparent); }
@@ -516,9 +518,15 @@
             <div class="histo-body">
               <div class="histo-ctl">
                 <select class="field histo-metric" aria-label="Courbe affichée"></select>
-                {% for sp in ((i.details or {}).get('_separations') or []) if i.details is mapping %}
-                <label class="histo-sep"><input type="checkbox" class="histo-split" data-series="{{ sp.series|tojson|forceescape }}"> {{ sp.libelle }}</label>
+              </div>
+              {% for sp in ((i.details or {}).get('_separations') or []) if i.details is mapping %}
+              <div class="histo-series" role="group" aria-label="Courbes affichées">
+                {% for se in [{'metric': '', 'libelle': 'Total'}] + sp.series %}
+                <label class="histo-sep"><input type="checkbox" class="histo-cb" checked value="{{ se.metric }}" data-libelle="{{ se.libelle }}" data-c="{{ loop.index0 }}"><i class="c{{ loop.index0 }}"></i>{{ se.libelle }}</label>
                 {% endfor %}
+              </div>
+              {% endfor %}
+              <div class="histo-ctl">
                 <div class="seg" role="group" aria-label="Période">
                   {% for r, l in [('4h', '4 h'), ('24h', '24 h'), ('7j', '7 j'), ('30j', '30 j'), ('1an', '1 an')] %}
                   <button type="button" class="seg-b{{ ' on' if r == '24h' }}" data-range="{{ r }}">{{ l }}</button>
@@ -649,18 +657,20 @@
     d.querySelectorAll('.seg-b').forEach(b => b.classList.toggle('on', b.dataset.range === sel.range));
     const box = d.querySelector('.histo-chart'), info = d.querySelector('.histo-info');
     // Case « séparer » : une courbe par sous-ensemble (ex. ville / écoles) au lieu de la courbe choisie.
-    const split = d.querySelector('.histo-split');
-    if (split) split.checked = !!sel.split;
-    select.disabled = !!(split && sel.split);
-    if (split && sel.split) {
-      const defs = JSON.parse(split.dataset.series);
-      const series = await Promise.all(defs.map(async (s, i) => {
+    const grp = d.querySelector('.histo-series');
+    if (grp) grp.hidden = sel.metric !== '';
+    if (grp && sel.metric === '') {
+      sel.off = sel.off || {};
+      const cbs = [...grp.querySelectorAll('.histo-cb')];
+      cbs.forEach(cb => { cb.checked = !sel.off[cb.value]; });
+      const defs = cbs.filter(cb => cb.checked).map(cb => ({ metric: cb.value, libelle: cb.dataset.libelle, c: +cb.dataset.c }));
+      const series = await Promise.all(defs.map(async (s) => {
         let pts = [];
         try {
           const r = await fetch('/api/v1/kpi/history?' + new URLSearchParams({ source: d.dataset.source, key: d.dataset.key, metric: s.metric, range: sel.range }));
           pts = r.ok ? (await r.json()).points : [];
         } catch (e) { /* hors ligne */ }
-        return { nom: s.libelle, pts, cls: i ? 'ln-b' : 'ln' };
+        return { nom: s.libelle, pts, cls: ['ln', 'ln-b', 'ln-c'][s.c] || 'ln', c: s.c };
       }));
       histoTracerMulti(box, info, series, sel.range);
       return;
@@ -735,6 +745,7 @@
   function histoTracerMulti(box, info, series, range) {
     box.innerHTML = ''; info.textContent = '';
     const tous = series.flatMap(s => s.pts.filter(p => p.v != null));
+    if (!series.length) { box.innerHTML = '<div class="histo-empty">Cochez au moins une courbe.</div>'; return; }
     if (!tous.length) { box.innerHTML = '<div class="histo-empty">Pas encore de mesure sur cette période : l\'historique se construit au fil des relevés.</div>'; return; }
     const W = Math.max(box.clientWidth || 320, 260), H = 220, L = 42, R = 8, T = 10, B = 24;
     const now = Date.now() / 1000, t0 = now - SPAN[range];
@@ -765,7 +776,7 @@
     series.forEach(s => {
       const last = s.pts.filter(p => p.v != null).pop();
       const leg = document.createElement('span'); leg.className = 'histo-leg';
-      leg.innerHTML = `<i class="${s.cls === 'ln-b' ? 'b' : ''}"></i>`;
+      leg.innerHTML = `<i class="c${s.c}"></i>`;
       leg.append(`${s.nom} : ${last ? nf.format(last.v) + (last.total != null ? ' / ' + nf.format(last.total) : '') : '—'}`);
       info.appendChild(leg);
     });
@@ -782,8 +793,9 @@
   }
 
   document.addEventListener('change', e => {
-    if (!e.target.matches?.('.histo-split')) return;
-    const d = e.target.closest('.histo'); (histoSel[d.dataset.source + '|' + d.dataset.key] ||= { metric: '', range: '24h' }).split = e.target.checked; histoCharger(d);
+    if (!e.target.matches?.('.histo-cb')) return;
+    const d = e.target.closest('.histo'), sel = (histoSel[d.dataset.source + '|' + d.dataset.key] ||= { metric: '', range: '24h' });
+    (sel.off ||= {})[e.target.value] = !e.target.checked; histoCharger(d);
   });
 
   // toggle ne remonte pas : écoute en phase de capture. Les boutons de période et la liste de courbes passent par la délégation.
