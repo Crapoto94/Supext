@@ -528,6 +528,17 @@ def test_reperes_inconnus_sans_liste_de_switchs(client):
     assert html.count("repere s-unknown") == 4 and "Liste des switchs indisponible" in html
 
 
+def test_repere_internet_en_cinquieme(dispatcher):
+    app, c = _admin_client(dispatcher)
+    _ingest_indicateurs(c, Status.OK, internet=Status.WARNING)
+    html = c.get("/").text
+    zone = html[html.index('class="reperes"'):html.index("</ul>", html.index('class="reperes"'))]
+    assert "--nr: 5" in zone and 'repere s-warning lien" title="3/3"' in zone and "Internet" in zone
+    assert 'data-cible="dom-Internet"' in zone
+    simple = html[html.index('class="srows"'):html.index("</ul>", html.index('class="srows"'))]
+    assert "dom-Internet" not in simple and "dom-Réseau" in simple
+
+
 def test_repere_linkt_rouge_si_tous_hors_ligne(client):
     client.post("/api/v1/ingest", headers=AUTH, json=_reseau([_sw("A", "rouge", "X - LINKT"), _sw("B", "rouge", "Y - LINKT")]))
     assert 'repere s-critical" title="0/2 switchs linkt en ligne"' in client.get("/").text

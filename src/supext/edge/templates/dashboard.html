@@ -196,7 +196,8 @@
   html:not([data-mode="expert"]) .hero .live { margin-left: 8px; }
 
   /* Repères : quatre pastilles lumineuses */
-  .reperes { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .reperes { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(var(--nr, 4), minmax(0, 1fr)); gap: 8px; }
+  .repere.lien { cursor: pointer; }
   .repere { --c: var(--unknown); min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
             padding: 10px 4px 9px; background: var(--surface); border: 1px solid var(--line); border-radius: 11px;
             font-size: 12.5px; font-weight: 700; box-shadow: var(--shadow); }
@@ -425,9 +426,9 @@
 
 {# Petits feux d'accueil : visibles dans les deux vues. #}
 {% if reperes %}
-<ul class="reperes" aria-label="Sites et liaisons clés">
+<ul class="reperes" aria-label="Sites et liaisons clés" style="--nr: {{ reperes|length }}">
   {% for r in reperes %}
-  <li class="repere s-{{ r.status }}" title="{{ r.detail }}">
+  <li class="repere s-{{ r.status }}{{ ' lien' if r.categorie }}" title="{{ r.detail }}"{% if r.categorie %} role="button" tabindex="0" data-cible="dom-{{ r.categorie }}" onclick="versExpert(this.dataset.cible)"{% endif %}>
     <span class="dot d-{{ r.status }}"></span><span class="rn">{{ r.nom }}</span>
     <span class="sr">{{ STATUT[r.status] }} : {{ r.detail }}</span>
   </li>
@@ -445,7 +446,8 @@
 {% endif %}
 
 {# Vue simple : un feu et un nom par domaine, les plus graves en premier. Un appui ouvre le détail en mode expert. #}
-{% set doms = summary.categories|sort(attribute='category')|sort(attribute='severity', reverse=true) %}
+{% set en_repere = (reperes or [])|selectattr('categorie', 'defined')|map(attribute='categorie')|list %}
+{% set doms = summary.categories|rejectattr('category', 'in', en_repere)|sort(attribute='category')|sort(attribute='severity', reverse=true) %}
 <section class="simple v-simple" data-expert="{{ 1 if expert else 0 }}" style="--n: {{ [doms|length, 1]|max }}; --r: {{ (([doms|length, 1]|max) + 2) // 3 }}" aria-label="État par domaine">
   <ul class="srows">
   {% for c in doms %}

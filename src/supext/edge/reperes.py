@@ -34,7 +34,16 @@ def _statut(sw: dict[str, Any]) -> Status:
 
 
 def calcul(reperes: list[Repere], states: list[CheckState]) -> list[dict[str, str]]:
-    """Un dictionnaire {nom, status, detail} par repère, dans l'ordre de la configuration."""
+    """Un dictionnaire {nom, status, detail} par repère, dans l'ordre de la configuration,
+    puis l'accès Internet (indicateur « internet » du backend de santé) en cinquième feu."""
+    out = _calcul_switchs(reperes, states)
+    net = next((s for s in states if s.key == "indicateur:internet"), None)
+    if net is not None and not any(r.nom.lower().startswith("internet") for r in reperes):
+        out.append({"nom": "Internet", "status": net.status, "detail": net.message or "", "categorie": net.category})
+    return out
+
+
+def _calcul_switchs(reperes: list[Repere], states: list[CheckState]) -> list[dict[str, str]]:
     switchs = _switchs(states)
     out: list[dict[str, str]] = []
     for r in reperes:
