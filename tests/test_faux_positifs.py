@@ -35,8 +35,8 @@ def test_faux_positif_cycle_complet(expert_client):
     _securite(c, [("i-1", "Campagne d'attaque IPL20")])
     assert _etat(c)["status"] == "critical"
     page = c.get("/").text
-    assert "Faux positif ?" in page            # proposé sur l'incident…
-    assert page.count("Faux positif ?") == 1   # …mais pas sur les vulnérabilités, qui ne pilotent pas le feu
+    assert "Déclarer faux positif…" in page
+    assert page.count("Déclarer faux positif…") == 2   # carte + liste ; pas sur les vulnérabilités
 
     assert _declarer(c).status_code == 303
     e = _etat(c)

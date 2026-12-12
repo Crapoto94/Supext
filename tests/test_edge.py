@@ -642,3 +642,18 @@ def test_journal_des_changements(dispatcher):
 def test_journal_refuse_sans_mot_de_passe(client):
     r = client.get("/journal", follow_redirects=False)
     assert r.status_code == 303 and "/parametres" in r.headers["location"]
+
+
+def test_mise_a_jour_affiche_version_git(dispatcher):
+    app, c = _admin_client(dispatcher)
+    app.state.maj_git = lambda local: {"version": "9.9.9", "commit": "abc1234", "date": "2026-12-12T17:00:00Z",
+                                       "a_jour": False, "retard": 2,
+                                       "nouveautes": ["v9.9.8 : premier ajout", "v9.9.9 : second ajout"]}
+    html = c.get("/parametres").text
+    assert "Disponible sur GitHub" in html and "9.9.9 (abc1234) du 12/12/2026 à 18:00" in html
+    assert "nouvelle version · 2 modifications" in html and "v9.9.9 : second ajout" in html
+    app.state.maj_git = lambda local: {"version": "9.9.9", "commit": "abc1234", "date": "2026-12-12T17:00:00Z",
+                                       "a_jour": True, "nouveautes": []}
+    assert "à jour</span>" in c.get("/parametres").text
+    app.state.maj_git = lambda local: {"erreur": "GitHub injoignable (ConnectError)"}
+    assert "GitHub injoignable" in c.get("/parametres").text

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import asyncio
 import re
 import secrets
@@ -179,6 +181,53 @@ def _lire(p: Path) -> str:
         return ""
 
 
+# Version publiée sur GitHub (dépôt public), relue au plus toutes les 10 minutes.
+DEPOT_GIT = os.environ.get("SUPEXT_DEPOT", "Crapoto94/Supext")
+BRANCHE_GIT = os.environ.get("SUPEXT_BRANCHE", "main")
+_git_cache: dict = {}
+
+
+def _commit_local() -> str:
+    import subprocess
+    try:
+        return subprocess.run(["git", "-c", "safe.directory=*", "rev-parse", "HEAD"], capture_output=True,
+                              text=True, timeout=3).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def _version_git(local: str) -> dict:
+    """Dernière version publiée : numéro, commit, date et nouveautés depuis le commit en service."""
+    import re
+    import time
+
+    import httpx
+    if os.environ.get("SUPEXT_SANS_GIT"):  # tests, serveur sans accès Internet
+        return {}
+    cle = (DEPOT_GIT, BRANCHE_GIT, local)
+    if (c := _git_cache.get(cle)) and time.time() - c[0] < 600:
+        return c[1]
+    api = f"https://api.github.com/repos/{DEPOT_GIT}"
+    try:
+        with httpx.Client(timeout=5, headers={"Accept": "application/vnd.github+json", "User-Agent": "supext"}) as h:
+            dernier = h.get(f"{api}/commits/{BRANCHE_GIT}").raise_for_status().json()
+            init = h.get(f"https://raw.githubusercontent.com/{DEPOT_GIT}/{dernier['sha']}/src/supext/__init__.py").text
+            m = re.search(r'__version__\s*=\s*"([^"]+)"', init)
+            info = {"version": m.group(1) if m else "?", "commit": dernier["sha"][:7],
+                    "date": dernier["commit"]["committer"]["date"], "a_jour": bool(local) and dernier["sha"] == local,
+                    "nouveautes": []}
+            if local and not info["a_jour"]:
+                comp = h.get(f"{api}/compare/{local}...{dernier['sha']}")
+                if comp.status_code == 200:
+                    info["nouveautes"] = [x["commit"]["message"].splitlines()[0]
+                                          for x in reversed(comp.json().get("commits", []))][:15]
+                    info["retard"] = comp.json().get("ahead_by")
+    except (httpx.HTTPError, KeyError, ValueError) as e:
+        info = {"erreur": f"GitHub injoignable ({type(e).__name__})"}
+    _git_cache[cle] = (time.time(), info)
+    return info
+
+
 def _etat_maj(request: Request) -> dict:
     from supext import build_info
     d = _dossier_maj(request)
@@ -186,8 +235,10 @@ def _etat_maj(request: Request) -> dict:
     debut, fin, code = _lire(d / "debut"), _lire(d / "fin"), _lire(d / "code")
     en_cours = (d / "demande").exists() or bool(debut and (not fin or fin < debut))
     journal = _lire(d / "journal.log").splitlines()[-15:]
+    lire_git = getattr(request.app.state, "maj_git", None) or _version_git
     return {"installee": unite.exists(), "en_cours": en_cours, "version": build_info(),
-            "fin": fin, "reussie": code == "0" if code else None, "journal": "\n".join(journal)}
+            "fin": fin, "reussie": code == "0" if code else None, "journal": "\n".join(journal),
+            "git": lire_git(_commit_local())}
 
 
 @router.post("/parametres/maj")
