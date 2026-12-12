@@ -21,8 +21,9 @@ from supext import __version__, build_info
 from supext.common.models import IngestPayload, Status
 
 from .auth import core_for_token, current_user
-from .db import Alert, CheckHistory, CheckState, CoreHeartbeat, NotificationLog, make_engine, make_sessionmaker, naive_utc
-from .ingest import apply_payload, check_heartbeats, purge_stale
+from .db import Alert, CheckHistory, CheckState, CoreHeartbeat, NotificationLog, Surcharge, make_engine, make_sessionmaker, naive_utc
+from .ingest import apply_payload, check_heartbeats, purge_stale, reappliquer
+from .surcharges import listes_surchargeables
 from .kpi_history import RANGES, KpiHistory
 from .notifiers import Dispatcher
 from .rules import STATUS_FR, evaluate
@@ -266,7 +267,14 @@ def create_app(settings: EdgeSettings, dispatcher: Any = None, run_loop: bool = 
         incidents = [d for items in by_cat.values() for d in items if d["status"] == Status.CRITICAL.value]
         attention = sorted((d for items in by_cat.values() for d in items if d["status"] in (Status.WARNING.value, Status.UNKNOWN.value)),
                            key=lambda d: -Status(d["status"]).severity)
+        # Rappel des faux positifs déclarés à la main ; « perdu » si l'élément n'est plus remonté depuis 1 h.
+        noms = {(s.source, s.key): s.name for s in states}
+        surcharges = [{"id": x.id, "indicateur": noms.get((x.source, x.key), x.key), "nom": x.nom, "motif": x.motif,
+                       "auteur": x.auteur, "cree_le": x.cree_le, "depuis": _age(now, x.cree_le),
+                       "perdu": x.vu_le is None or (now - x.vu_le).total_seconds() > 3600, "vu_le": x.vu_le}
+                      for x in session.scalars(select(Surcharge).order_by(Surcharge.cree_le))]
         return templates.TemplateResponse(request, "dashboard.html", {
+            "surcharges": surcharges,
             "summary": data, "by_cat": dict(sorted(by_cat.items())), "problems": incidents, "attention": attention,
             "status_fr": STATUS_FR, "user": user, "now": now,
             "heartbeat_timeout": settings.heartbeat_timeout,
@@ -274,6 +282,46 @@ def create_app(settings: EdgeSettings, dispatcher: Any = None, run_loop: bool = 
             "expert": is_admin(request),
             "reperes": calcul_reperes(settings.reperes, states),
         })
+
+    @app.post("/ui/faux-positif")
+    def ui_faux_positif(request: Request, source: str = Form(...), key: str = Form(...), liste: str = Form(...),
+                        ref: str = Form(...), nom: str = Form(...), motif: str = Form(...),
+                        session: Session = Depends(db), user: str = Depends(current_user)) -> RedirectResponse:
+        """Déclare à la main un élément comme faux positif ; la source (Studio IRS…) n'est pas modifiée."""
+        from .admin import is_admin
+        if not is_admin(request):
+            return RedirectResponse("/parametres?next=%2F%3Fmode%3Dexpert", status_code=303)
+        motif = motif.strip()[:1000]
+        now = naive_utc()
+        with session.begin():
+            state = session.get(CheckState, (source, key))
+            if state is None or liste not in listes_surchargeables(state.details) or not motif:
+                return RedirectResponse("/?mode=expert", status_code=303)
+            deja = session.scalars(select(Surcharge).where(Surcharge.source == source, Surcharge.key == key,
+                                                           Surcharge.liste == liste, Surcharge.ref == ref)).first()
+            if deja is None:
+                session.add(Surcharge(source=source, key=key, liste=liste, ref=ref[:500], nom=nom[:500], motif=motif,
+                                      auteur=user, cree_le=now, vu_le=now))
+                session.flush()
+                reappliquer(session, source, key, now)
+        log.info("Faux positif déclaré par %s sur %s/%s : %s", user, source, key, nom)
+        return RedirectResponse("/?mode=expert#surcharges", status_code=303)
+
+    @app.post("/ui/faux-positif/{sid}/retirer")
+    def ui_faux_positif_retirer(request: Request, sid: int, session: Session = Depends(db),
+                                user: str = Depends(current_user)) -> RedirectResponse:
+        from .admin import is_admin
+        if not is_admin(request):
+            return RedirectResponse("/parametres?next=%2F%3Fmode%3Dexpert", status_code=303)
+        with session.begin():
+            s = session.get(Surcharge, sid)
+            if s is not None:
+                source, key = s.source, s.key
+                session.delete(s)
+                session.flush()
+                reappliquer(session, source, key, naive_utc())
+                log.info("Faux positif retiré par %s sur %s/%s : %s", user, source, key, s.nom)
+        return RedirectResponse("/?mode=expert#surcharges", status_code=303)
 
     @app.post("/ui/ack")
     def ui_ack(source: str = Form(...), key: str = Form(...), comment: str = Form(""),

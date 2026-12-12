@@ -117,6 +117,12 @@
   .rows li + li { border-top: 1px solid var(--line); }
   .rows li.ko { background: color-mix(in srgb, var(--critical-soft) 55%, transparent); }
   .rows li.warn { background: color-mix(in srgb, var(--warning-soft) 55%, transparent); }
+  .rows li.fp .r-title { text-decoration: line-through; color: var(--muted); }
+  .fp-form { margin-top: 6px; font-size: 13px; }
+  .fp-form > summary { cursor: pointer; color: var(--muted); text-decoration: underline; width: max-content; }
+  .fp-form form { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }
+  .fp-form .field { flex: 1 1 180px; min-height: 36px; padding: 6px 10px; }
+  .surch li { align-items: flex-start; }
   .r-main { flex: 1; min-width: 0; }
   .r-title { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
   .r-sub { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
@@ -220,7 +226,7 @@
 {% set STATUT = {'ok': 'OK', 'warning': 'Avertissement', 'critical': 'Critique', 'unknown': 'Inconnu'} %}
 {% set ROW = {'vert': '', 'orange': 'warn', 'jaune': 'warn', 'rouge': 'ko', 'gris': ''} %}
 {# Champs déjà montrés ailleurs dans une ligne de liste. #}
-{% set ROW_SKIP = ['nom', 'titre', 'feu', 'etat', 'groupe', 'derniere_remontee', 'derniere_mesure', 'site_code'] %}
+{% set ROW_SKIP = ['nom', 'titre', 'feu', 'etat', 'groupe', 'derniere_remontee', 'derniere_mesure', 'site_code', 'ref', 'faux_positif', 'critique'] %}
 
 {% macro chevron() -%}
 <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
@@ -237,13 +243,15 @@
 {%- endmacro %}
 
 {# Une ligne de liste : point d'état, nom, informations secondaires, état et heure à droite. #}
-{% macro list_row(it, defaut=none) %}
+{% macro list_row(it, defaut=none, chk=none, k=none, surch=false) %}
   {% if it is mapping %}
-    {% set feu = it.get('feu') or defaut %}
+    {% set fp = it.get('faux_positif') %}
+    {% set feu = 'gris' if fp else (it.get('feu') or defaut) %}
     {% set quand = it.get('derniere_remontee') or it.get('derniere_mesure') %}
     {% set etat_txt = (ETATS.get(it.etat) or it.etat|string|replace('_', ' ')) if it.get('etat') else '' %}
     {% set etat_long = etat_txt|length > 24 %}
     {% set extra = [etat_txt] if etat_long else [] %}
+    {% if fp %}{% set _ = extra.insert(0, 'Faux positif déclaré par ' ~ fp.par ~ ' le ' ~ fp.le|paris('%d/%m/%Y') ~ ' : ' ~ fp.motif) %}{% endif %}
     {% for c, v in it.items() if c not in ROW_SKIP and v not in (none, '') %}
       {% if c == 'alias' and v is mapping %}{% set _ = extra.append(v.values()|join(' · ')) %}
       {% elif c == 'demandeur' %}{% set _ = extra.append('Demandé par ' ~ v) %}
@@ -251,11 +259,24 @@
       {% elif c == 'temps_ms' %}{% set _ = extra.append(v ~ ' ms') %}
       {% elif v is not mapping %}{% set _ = extra.append(v) %}{% endif %}
     {% endfor %}
-    <li class="{{ ROW.get(feu, '') }}">
+    <li class="{{ 'fp' if fp else ROW.get(feu, '') }}">
       <span class="dot d-{{ FEU_STATUS.get(feu, 'unknown') }}" title="{{ feu or 'état inconnu' }}"></span>
       <div class="r-main">
         <div class="r-title">{{ it.get('nom') or it.get('titre') or it.values()|first }}</div>
         {% if extra %}<div class="r-sub">{{ extra|unique|join(' · ') }}</div>{% endif %}
+        {# Qualification à la main, dans Supext seulement : la source (Studio IRS…) n'est pas modifiée. #}
+        {% if surch and chk and expert and not fp and it.get('feu') not in (none, 'vert') %}
+        <details class="fp-form"><summary>Faux positif ?</summary>
+          <form method="post" action="/ui/faux-positif">
+            <input type="hidden" name="source" value="{{ chk.source }}"><input type="hidden" name="key" value="{{ chk.key }}">
+            <input type="hidden" name="liste" value="{{ k }}"><input type="hidden" name="ref" value="{{ it.get('ref') or it.get('nom') or it.get('titre') }}">
+            <input type="hidden" name="nom" value="{{ it.get('nom') or it.get('titre') }}">
+            <input class="field" name="motif" required maxlength="1000" placeholder="Pourquoi ? (obligatoire)" aria-label="Motif du faux positif">
+            <button class="btn" type="submit">Déclarer faux positif</button>
+          </form>
+          <div class="when">Écarte cet élément du feu dans Supext seulement ; rien n'est modifié dans la source.</div>
+        </details>
+        {% endif %}
       </div>
       <div class="r-side">
         {% if etat_txt and not etat_long %}<span class="etat">{{ etat_txt }}</span>{% endif %}
@@ -268,8 +289,8 @@
   {% endif %}
 {% endmacro %}
 
-{% macro render_list(k, items, cle) %}
-  {% set ko = [] %}{% for it in items if it is mapping and it.get('feu') not in (none, 'vert') %}{% set _ = ko.append(it) %}{% endfor %}
+{% macro render_list(k, items, cle, chk=none, surch=false) %}
+  {% set ko = [] %}{% for it in items if it is mapping and it.get('feu') not in (none, 'vert') and not it.get('faux_positif') %}{% set _ = ko.append(it) %}{% endfor %}
   {% set mappings = items|select('mapping')|list %}
   <details class="list" data-id="{{ cle }}-{{ k }}" {% if (ko and items|length <= 30) or k in ("majeurs_liste", "derniers_tickets") %}open{% endif %}>
     <summary>
@@ -290,8 +311,8 @@
       <ul class="rows">
         {# Anomalies d'abord, puis le reste par ordre alphabétique. #}
         {% if k == 'derniers_tickets' %}{% for it in rows %}{{ list_row(it) }}{% endfor %}{% else %}
-        {% for it in rows if it is mapping and it.get('feu') not in (none, 'vert') %}{{ list_row(it, 'rouge' if k == 'majeurs_liste' else none) }}{% endfor %}
-        {% for it in (rows|select('mapping')|list|sort(attribute='nom') if rows and rows[0] is mapping and rows[0].nom is defined else rows) if not (it is mapping and it.get('feu') not in (none, 'vert')) %}{{ list_row(it, 'rouge' if k == 'majeurs_liste' else none) }}{% endfor %}{% endif %}
+        {% for it in rows if it is mapping and it.get('feu') not in (none, 'vert') and not it.get('faux_positif') %}{{ list_row(it, 'rouge' if k == 'majeurs_liste' else none, chk, k, surch) }}{% endfor %}
+        {% for it in (rows|select('mapping')|list|sort(attribute='nom') if rows and rows[0] is mapping and rows[0].nom is defined else rows) if not (it is mapping and it.get('feu') not in (none, 'vert') and not it.get('faux_positif')) %}{{ list_row(it, 'rouge' if k == 'majeurs_liste' else none, chk, k, surch) }}{% endfor %}{% endif %}
       </ul>
     {% endfor %}
     <div class="empty-filter">Aucun élément ne correspond.</div>
@@ -299,7 +320,8 @@
 {% endmacro %}
 
 {# Détail d'un contrôle : chiffres clés, listes dépliables, puis informations techniques repliées. #}
-{% macro render_details(d, cle) %}
+{% macro render_details(d, cle, chk=none) %}
+  {% set surch = (d.get('_surcharge') or {}).get('listes') or [] %}
   {% set stats = [] %}{% set lists = [] %}{% set tech = [] %}
   {% for k, v in d.items() if not k.startswith('_') and v is not none %}
     {% if v is number and v is not sameas true and v is not sameas false %}{% set _ = stats.append((k, v)) %}
@@ -319,7 +341,7 @@
   {% if zeros %}
   <p class="zeros">À zéro : {% for k, v in zeros %}{% set l = label(k)|string %}{{ (l[:1]|lower if l[1:2] == l[1:2]|lower else l[:1]) ~ l[1:] }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
   {% endif %}
-  {% for k, items in lists %}{{ render_list(k, items, cle) }}{% endfor %}
+  {% for k, items in lists %}{{ render_list(k, items, cle, chk, k in surch) }}{% endfor %}
   {% if tech %}
   <details class="tech" data-id="{{ cle }}-tech">
     <summary>Informations techniques</summary>
@@ -351,7 +373,7 @@
       {% else %}État partiellement inconnu{% endif %}
     </h1>
     <p>
-      {% if nb_pb %}<strong>{{ nb_pb }} incident{{ 's' if nb_pb > 1 }}</strong> · {% endif %}{% if nb_att %}{{ nb_att }} point{{ 's' if nb_att > 1 }} d'attention · {% endif %}{{ summary.categories|length }} domaines surveillés<br>
+      {% if nb_pb %}<strong>{{ nb_pb }} incident{{ 's' if nb_pb > 1 }}</strong> · {% endif %}{% if nb_att %}{{ nb_att }} point{{ 's' if nb_att > 1 }} d'attention · {% endif %}{{ summary.categories|length }} domaines surveillés{% if surcharges %} · <a href="/?mode=expert#surcharges">{{ surcharges|length }} faux positif{{ 's' if surcharges|length > 1 }} déclaré{{ 's' if surcharges|length > 1 }} à la main</a>{% endif %}<br>
       <span class="live">Mis à jour à <span class="num">{{ now|paris('%H:%M:%S') }}</span></span>
     </p>
   </div>
@@ -478,7 +500,7 @@
               <div class="histo-info small muted"></div>
             </div>
           </details>
-          {% if i.details %}{{ render_details(i.details, cle ~ '-' ~ i.key) }}{% endif %}
+          {% if i.details %}{{ render_details(i.details, cle ~ '-' ~ i.key, i) }}{% endif %}
         </div>
         {% endfor %}
       </div>
@@ -502,6 +524,25 @@
     </article>
   {% endfor %}
   </div>
+</section>
+{% endif %}
+{% if surcharges %}
+<section class="section" id="surcharges" aria-labelledby="t-surch">
+  <div class="section-head"><h2 id="t-surch">Faux positifs déclarés à la main</h2><span class="count">{{ surcharges|length }}</span></div>
+  <p class="when" style="margin:0 0 8px">Surcharges propres à Supext : ces éléments restent signalés par la source mais sont écartés des feux. À revoir régulièrement.</p>
+  <div class="card"><ul class="rows surch">
+  {% for x in surcharges %}
+    <li class="{{ 'warn' if x.perdu }}">
+      <span class="dot d-unknown"></span>
+      <div class="r-main">
+        <div class="r-title">{{ x.nom }}</div>
+        <div class="r-sub">{{ x.indicateur }} · par {{ x.auteur }} le {{ x.cree_le|paris('%d/%m/%Y à %H:%M') }} (il y a {{ x.depuis }}) · {{ x.motif }}</div>
+        {% if x.perdu %}<div class="r-sub c-warning">N'est plus remonté par la source{% if x.vu_le %} depuis le {{ x.vu_le|paris('%d/%m/%Y') }}{% endif %} : la surcharge peut être retirée.</div>{% endif %}
+      </div>
+      <form method="post" action="/ui/faux-positif/{{ x.id }}/retirer"><button class="btn" type="submit">Retirer</button></form>
+    </li>
+  {% endfor %}
+  </ul></div>
 </section>
 {% endif %}
 </div>

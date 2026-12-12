@@ -48,6 +48,27 @@ class CheckState(Base):
     ack_comment: Mapped[str | None] = mapped_column(Text)
 
 
+class Surcharge(Base):
+    """Faux positif déclaré à la main dans Supext, sur un élément d'une liste d'un indicateur.
+
+    Ne modifie jamais la source (Studio IRS…) : l'élément reste remonté, Supext l'écarte du feu.
+    vu_le : dernière fois que l'élément a été retrouvé dans un relevé (sinon, surcharge à retirer).
+    """
+
+    __tablename__ = "surcharge"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source: Mapped[str] = mapped_column(String(100), index=True)
+    key: Mapped[str] = mapped_column(String(300), index=True)
+    liste: Mapped[str] = mapped_column(String(100))
+    ref: Mapped[str] = mapped_column(String(500))
+    nom: Mapped[str] = mapped_column(String(500))
+    motif: Mapped[str] = mapped_column(Text, default="")
+    auteur: Mapped[str] = mapped_column(String(100))
+    cree_le: Mapped[datetime] = mapped_column(DateTime)
+    vu_le: Mapped[datetime | None] = mapped_column(DateTime)
+
+
 class CheckHistory(Base):
     """Un enregistrement par changement d'état (pas par mesure)."""
 

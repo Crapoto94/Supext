@@ -10,11 +10,14 @@ from sqlalchemy.orm import Session
 from supext.common.models import CheckResult, IngestPayload, Status
 
 from .db import CheckHistory, CheckState, CoreHeartbeat, naive_utc
+from .surcharges import appliquer
 
 
 def apply_result(session: Session, r: CheckResult, now: datetime, core_id: str | None) -> CheckState:
+    # Faux positifs déclarés à la main : appliqués avant tout (feu, règles d'alerte, historique).
+    statut, message, details = appliquer(session, r.source, r.key, r.status, r.message, r.details, now)
     state = session.get(CheckState, (r.source, r.key))
-    changed = state is None or state.status != r.status.value
+    changed = state is None or state.status != statut.value
     if state is None:
         state = CheckState(source=r.source, key=r.key, status_since=now)
         session.add(state)
@@ -26,16 +29,28 @@ def apply_result(session: Session, r: CheckResult, now: datetime, core_id: str |
     state.core_id = core_id
     state.name = r.name
     state.category = r.category
-    state.status = r.status.value
-    state.message = r.message
+    state.status = statut.value
+    state.message = message
     state.value = r.value
-    state.details = r.details
+    state.details = details
     state.measured_at = naive_utc(r.measured_at)
     state.received_at = now
 
     if changed:
-        session.add(CheckHistory(source=r.source, key=r.key, status=r.status.value, message=r.message, at=now))
+        session.add(CheckHistory(source=r.source, key=r.key, status=statut.value, message=message, at=now))
     return state
+
+
+def reappliquer(session: Session, source: str, key: str, now: datetime) -> None:
+    """Recalcule un contrôle depuis l'état reçu (details["_source"]) après l'ajout ou le retrait d'un faux positif."""
+    state = session.get(CheckState, (source, key))
+    if state is None:
+        return
+    d = dict(state.details or {})
+    src = d.pop("_source", None) or {"status": state.status, "message": state.message}
+    apply_result(session, CheckResult(source=source, key=key, name=state.name, category=state.category,
+                                      status=Status(src["status"]), message=src["message"], value=state.value,
+                                      details=d, measured_at=state.measured_at), now, state.core_id)
 
 
 def apply_payload(session: Session, payload: IngestPayload, now: datetime | None = None) -> int:

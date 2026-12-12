@@ -75,6 +75,7 @@ Pour ajouter un outil :
 Elles se configurent dans `config/edge.yaml`. Chaque règle a :
 
 - un **filtre** (`source`, `category`, `key`, `name`, avec jokers) et un **seuil** `min_status` ;
+- un élément d'une liste (incident, VM, NAS…) peut être **déclaré faux positif à la main** dans la vue expert (mot de passe des Paramètres, motif obligatoire) : Supext l'écarte du feu sans rien modifier dans la source ; la section « Faux positifs déclarés à la main », en bas de page, rappelle toutes ces surcharges (auteur, date, motif) et permet de les retirer ;
 - seul un état **critique (rouge)** est un incident et déclenche une alerte : un orange (avertissement) ou un gris (inconnu) est un point d'attention, affiché à part sur le tableau de bord, quel que soit `min_status` ;
 - un délai `for_minutes` contre les faux positifs ;
 - des **étapes** d'escalade (`after_minutes`, `groups`, `channels`).
