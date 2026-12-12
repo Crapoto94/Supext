@@ -716,3 +716,12 @@ def test_noeuds_hyperviseur_lisibles(expert_client):
     expert_client.post("/api/v1/ingest", json=p.model_dump(mode="json"), headers=AUTH)
     html = expert_client.get("/").text
     assert "CPU 60 % · RAM 57 % (293/511 Go) · 16 cœurs · 46.3 GHz · 18 VM allumées" in html
+
+
+def test_listes_nominatives_reservees_au_mode_expert(client):
+    p = IngestPayload(core_id="core-test", results=[CheckResult(
+        source="sante", key="indicateur:comptes_ad", name="Comptes AD", category="Comptes Active Directory", status=Status.WARNING,
+        message="x", details={"comptes_total": 3, "privilegies_inactifs_liste": [{"nom": "adm-x", "derniere_connexion": "jamais", "feu": "orange"}]})])
+    client.post("/api/v1/ingest", json=p.model_dump(mode="json"), headers=AUTH)
+    d = next(c for c in client.get("/api/v1/checks").json() if c["key"] == "indicateur:comptes_ad")["details"]
+    assert "privilegies_inactifs_liste" not in d and d["comptes_total"] == 3

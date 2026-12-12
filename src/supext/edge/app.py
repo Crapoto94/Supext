@@ -93,7 +93,7 @@ templates.env.globals["LABELS"] = {
     "usager": "Usager", "lieu": "Lieu", "parc": "Parc", "comptes_total": "Comptes", "comptes_actifs": "Comptes actifs",
     "comptes_desactives": "Comptes désactivés", "verrouilles_24h": "Verrouillés en 24 h", "comptes_privilegies": "Comptes à privilèges",
     "privilegies_inactifs": "À privilèges inutilisés (90 j)", "privilegies_mdp_sans_expiration": "À privilèges, mot de passe sans expiration",
-    "inactifs_90j": "Inactifs depuis 90 j", "service": "Service", "detail": "Détail", "hote": "Hôte", "cpu_coeurs": "Cœurs", "cpu_ghz": "Puissance CPU (GHz)", "ram_utilisee_go": "RAM utilisée (Go)", "vm": "VM",
+    "inactifs_90j": "Inactifs depuis 90 j", "privilegies_inactifs_liste": "Comptes à privilèges inutilisés", "derniere_connexion": "Dernière connexion", "service": "Service", "detail": "Détail", "hote": "Hôte", "cpu_coeurs": "Cœurs", "cpu_ghz": "Puissance CPU (GHz)", "ram_utilisee_go": "RAM utilisée (Go)", "vm": "VM",
     "ville_en_ligne": "Postes de la ville allumés", "ville_total": "Postes de la ville",
     "ecoles_en_ligne": "Postes des écoles allumés", "ecoles_total": "Postes des écoles",
     "veeam_jobs_total": "Jobs Veeam", "vm_protegees": "VM protégées", "vm_a_jour": "VM sauvegardées dans leur délai",
@@ -218,7 +218,7 @@ def create_app(settings: EdgeSettings, dispatcher: Any = None, run_loop: bool = 
         return _summary(session, naive_utc())
 
     @app.get("/api/v1/checks")
-    def checks(category: str | None = None, min_status: Status | None = None,
+    def checks(request: Request, category: str | None = None, min_status: Status | None = None,
                session: Session = Depends(db), user: str = Depends(current_user)) -> list[dict]:
         q = select(CheckState).order_by(CheckState.category, CheckState.name)
         if category:
@@ -226,7 +226,8 @@ def create_app(settings: EdgeSettings, dispatcher: Any = None, run_loop: bool = 
         rows = session.scalars(q)
         if min_status:
             rows = (r for r in rows if Status(r.status).severity >= min_status.severity)
-        return [_public(_state_dict(r)) for r in rows]
+        expert = is_admin(request)
+        return [_public(_state_dict(r), expert) for r in rows]
 
     @app.get("/api/v1/history")
     def history(source: str, key: str, limit: int = 100,
@@ -402,8 +403,15 @@ def _depuis(dt: datetime, now: datetime) -> str:
     return "depuis " + loc.strftime(fmt)
 
 
-def _public(d: dict) -> dict:
-    return {k: v for k, v in d.items() if not k.endswith("_dt")}
+# Listes nominatives (personnes, comptes) réservées au mode expert : retirées de l'API sans session expert.
+EXPERT_SEULEMENT = {"privilegies_inactifs_liste", "postes_allumes_liste", "derniers_tickets"}
+
+
+def _public(d: dict, expert: bool = False) -> dict:
+    out = {k: v for k, v in d.items() if not k.endswith("_dt")}
+    if not expert and isinstance(out.get("details"), dict):
+        out["details"] = {k: v for k, v in out["details"].items() if k not in EXPERT_SEULEMENT}
+    return out
 
 
 def _summary(session: Session, now: datetime) -> dict:
