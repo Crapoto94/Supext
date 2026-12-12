@@ -7,7 +7,19 @@
 <meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<link rel="apple-touch-icon" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Supext">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<script>
+  // Thème choisi sur cet appareil (clair, sombre), sinon celui du système. Posé avant l'affichage.
+  (function () {
+    const t = localStorage.getItem('supext-theme');
+    if (t === 'clair' || t === 'sombre') document.documentElement.dataset.theme = t;
+  })();
+</script>
 {% block head %}{% endblock %}
 <title>{% block title %}Supext{% endblock %}</title>
 <style>
@@ -16,20 +28,28 @@
     --bg: #f4f5f7; --surface: #ffffff; --surface-2: #f8f9fb; --text: #15181e; --text-2: #4a5263; --muted: #7a8394;
     --line: #e6e8ec; --line-strong: #d5d9e0; --accent: #3156d3; --accent-soft: #eaefff;
     --ok: #16884a; --ok-soft: #e6f6ec; --warning: #b86e00; --warning-soft: #fff3dc;
-    --critical: #d12f2f; --critical-soft: #fdeaea; --unknown: #6b7385; --unknown-soft: #eef0f4; --surch: #7c3aed; --surch-soft: #f1eafe;
+    --critical: #d12f2f; --critical-soft: #fdeaea; --unknown: #6b7385; --unknown-soft: #eef0f4; --surch: #7c3aed; --surch-soft: #f1eafe; --on-accent: #fff;
     --radius: 20px; --radius-sm: 10px; --shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 1px 3px rgba(16, 24, 40, .04);
     --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
   }
   @media (prefers-color-scheme: dark) {
-    :root {
+    :root:not([data-theme="clair"]) { color-scheme: dark;
       --bg: #0f1115; --surface: #171a21; --surface-2: #1c2029; --text: #eceef3; --text-2: #b9c0cd; --muted: #8b93a3;
       --line: #262b35; --line-strong: #323845; --accent: #8aa8ff; --accent-soft: #1d2640;
       --ok: #4cc983; --ok-soft: #14291d; --warning: #f2b24a; --warning-soft: #2f2410;
-      --critical: #ff7a7a; --critical-soft: #341719; --unknown: #a3abba; --unknown-soft: #222731; --surch: #b794f6; --surch-soft: #261a3d;
+      --critical: #ff7a7a; --critical-soft: #341719; --unknown: #a3abba; --unknown-soft: #222731; --surch: #b794f6; --surch-soft: #261a3d; --on-accent: #0f1115;
       --shadow: none;
     }
   }
+  :root[data-theme="sombre"] { color-scheme: dark;
+      --bg: #0f1115; --surface: #171a21; --surface-2: #1c2029; --text: #eceef3; --text-2: #b9c0cd; --muted: #8b93a3;
+      --line: #262b35; --line-strong: #323845; --accent: #8aa8ff; --accent-soft: #1d2640;
+      --ok: #4cc983; --ok-soft: #14291d; --warning: #f2b24a; --warning-soft: #2f2410;
+      --critical: #ff7a7a; --critical-soft: #341719; --unknown: #a3abba; --unknown-soft: #222731; --surch: #b794f6; --surch-soft: #261a3d; --on-accent: #0f1115;
+      --shadow: none;
+  }
+  :root[data-theme="clair"] { color-scheme: light; }
 
   /* ---- Base ----------------------------------------------------------- */
   *, *::before, *::after { box-sizing: border-box; }
@@ -110,8 +130,7 @@
          border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: var(--surface);
          font-weight: 650; font-size: 15px; cursor: pointer; color: var(--text); text-decoration: none; white-space: nowrap; }
   .btn:hover { border-color: var(--muted); text-decoration: none; }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  @media (prefers-color-scheme: dark) { .btn.primary { color: #0f1115; } }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   .btn.primary:hover { filter: brightness(1.06); }
   .btn.danger { color: var(--critical); }
   .btn.ghost { background: transparent; border-color: transparent; color: var(--text-2); }
@@ -136,6 +155,10 @@
     </a>
     <span class="spacer"></span>
     {% block tools %}{% endblock %}
+    <button class="iconbtn" type="button" id="theme-btn" onclick="changerTheme()" aria-label="Thème : automatique">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg>
+      <span id="theme-lbl">Auto</span>
+    </button>
     {% block actions %}
     <a class="iconbtn" href="/parametres" aria-label="Paramètres">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68 1.65 1.65 0 0 0 10 3.17V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.14.6.6 1.06 1.2 1.2H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -149,5 +172,26 @@
 </main>
 <footer>Supext v{{ version() }} · supervision du SI de la ville</footer>
 <style>@media (max-width: 420px) { .hide-xs { display: none; } }</style>
+<script>
+  // Thème : automatique (système) → clair → sombre ; retenu sur cet appareil.
+  const THEMES = { auto: 'Auto', clair: 'Clair', sombre: 'Sombre' };
+  function themeActuel() { return document.documentElement.dataset.theme || 'auto'; }
+  function majTheme() {
+    const t = themeActuel(), b = document.getElementById('theme-btn');
+    if (b) { b.setAttribute('aria-label', 'Thème : ' + ({ auto: 'automatique', clair: 'clair', sombre: 'sombre' })[t] + '. Changer'); document.getElementById('theme-lbl').textContent = THEMES[t]; }
+    const sombre = t === 'sombre' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.querySelectorAll('meta[name="theme-color"]').forEach(m => { m.content = sombre ? '#0f1115' : '#f4f5f7'; m.removeAttribute('media'); });
+  }
+  function changerTheme() {
+    const suivant = { auto: 'clair', clair: 'sombre', sombre: 'auto' }[themeActuel()];
+    if (suivant === 'auto') { delete document.documentElement.dataset.theme; localStorage.removeItem('supext-theme'); }
+    else { document.documentElement.dataset.theme = suivant; localStorage.setItem('supext-theme', suivant); }
+    majTheme();
+  }
+  majTheme();
+  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', majTheme);
+  // Application installable : service worker (fonctionne en HTTPS ou sur localhost).
+  if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+</script>
 </body>
 </html>

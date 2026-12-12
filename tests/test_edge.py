@@ -535,7 +535,7 @@ def test_repere_internet_en_cinquieme(dispatcher):
     zone = html[html.index('class="reperes"'):html.index("</ul>", html.index('class="reperes"'))]
     assert "--nr: 5" in zone and 'repere s-warning lien" title="3/3"' in zone and "Internet" in zone
     assert 'data-cible="dom-Internet"' in zone
-    simple = html[html.index('class="srows"'):html.index("</ul>", html.index('class="srows"'))]
+    simple = html[html.index('class="simple v-simple"'):html.index("</section>", html.index('class="simple v-simple"'))]
     assert "dom-Internet" not in simple and "dom-Réseau" in simple
 
 
@@ -784,3 +784,39 @@ def test_export_csv_postes_hors_horaires(expert_client, client):
     lignes = r.content.decode("utf-8-sig").splitlines()
     assert lignes[0] == "Nom;Parc;Usager;Lieu;Adresse mail" and lignes[1] == "PO1;Ville;DUPONT JEAN;Mairie;jdupont@example.fr"
     assert client.get("/export/liste.csv", params={"source": "sante", "key": "indicateur:postes_nuit", "liste": "postes_allumes_liste"}).status_code == 403
+
+
+def test_application_installable(client):
+    """PWA : manifeste, icônes et service worker publics ; le service worker ne garde jamais la page en cache."""
+    m = client.get("/manifest.webmanifest")
+    assert m.status_code == 200 and m.headers["content-type"].startswith("application/manifest+json")
+    j = m.json()
+    assert j["display"] == "standalone" and j["start_url"] == "/" and j["theme_color"]
+    assert any(i.get("purpose") == "maskable" for i in j["icons"])
+    for i in j["icons"]:
+        assert client.get(i["src"]).status_code == 200
+    sw = client.get("/sw.js")
+    assert sw.status_code == 200 and "javascript" in sw.headers["content-type"]
+    assert "__VERSION__" not in sw.text and "caches.open(CACHE).then((k) => k.put('/'" not in sw.text
+    assert client.get("/static/inexistant.png").status_code == 404
+    html = client.get("/").text
+    assert 'rel="manifest" href="/manifest.webmanifest"' in html and 'id="theme-btn"' in html
+
+
+def test_raison_publique_sans_noms(client):
+    """Vue simple : la raison d'une alerte s'affiche sans les noms qui suivent « : » ni le message du contrôle."""
+    p = IngestPayload(core_id="core-test", results=[
+        CheckResult(source="sante", key="indicateur:comptes_ad", name="Comptes Active Directory", category="Comptes Active Directory",
+                    status=Status.WARNING, message="message secret",
+                    details={"_pourquoi": ["3 compte(s) à privilèges inutilisé(s) depuis plus de 90 jours : adm-secret (jamais)"]}),
+        CheckResult(source="sante", key="indicateur:nas", name="NAS", category="NAS", status=Status.WARNING, message="m",
+                    details={"nas": [{"nom": "NAS-CACHE", "feu": "orange"}, {"nom": "NAS-OK", "feu": "vert"}]}),
+        CheckResult(source="sante", key="indicateur:postes", name="Postes", category="Postes", status=Status.WARNING, message="m",
+                    details={"_pourquoi": ["110 poste(s) sous Windows 10 (ville : 21, écoles : 89)"]})])
+    client.post("/api/v1/ingest", json=p.model_dump(mode="json"), headers=AUTH)
+    html = client.get("/").text
+    assert "3 compte(s) à privilèges inutilisé(s) depuis plus de 90 jours</li>" in html
+    assert "adm-secret" not in html and "message secret" not in html and "NAS-CACHE" not in html
+    assert "1</span> à surveiller" in html
+    assert "110 poste(s) sous Windows 10</li>" in html
+    assert 'onclick="voirRaison(this)"' in html and "En savoir plus en mode expert" in html

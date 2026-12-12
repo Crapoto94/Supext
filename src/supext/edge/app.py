@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import contextlib
 import logging
 from collections import defaultdict
@@ -37,6 +38,42 @@ templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 templates.env.filters["paris"] = paris
 templates.env.globals["version"] = build_info
 FAVICON = (Path(__file__).parent / "templates" / "favicon.svg").read_bytes()
+# Fichiers statiques de l'application installable (icônes PNG), chargés une fois.
+_STATIC_DIR = Path(__file__).parent / "static"
+STATIC = {f.name: (f.read_bytes(), "image/png") for f in _STATIC_DIR.glob("*.png")} if _STATIC_DIR.is_dir() else {}
+MANIFEST = {
+    "name": "Supext – État du SI", "short_name": "Supext", "lang": "fr", "dir": "ltr",
+    "description": "Supervision du système d'information de la ville, accessible hors du SI.",
+    "start_url": "/", "scope": "/", "id": "/", "display": "standalone", "orientation": "portrait",
+    "background_color": "#0f1115", "theme_color": "#14233a",
+    "icons": [
+        {"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+        {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+        {"src": "/static/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+        {"src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml"},
+    ],
+}
+# Service worker : toujours le réseau (l'état du SI doit être frais) ; aucune page n'est gardée en cache
+# (elle peut contenir le détail expert), seulement les icônes. Sans réseau : une page « injoignable ».
+SW_JS = """const CACHE = 'supext-__VERSION__';
+const COQUE = ['/static/icon-192.png', '/favicon.svg', '/manifest.webmanifest'];
+const HORS_LIGNE = '<!DOCTYPE html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+  + '<meta name="color-scheme" content="light dark"><title>Supext</title><body style="font:16px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;text-align:center;padding:24px">'
+  + '<div><img src="/favicon.svg" width="56" height="56" alt=""><h1 style="font-size:20px">Supext est injoignable</h1>'
+  + '<p>Pas de réseau pour l’instant. La page se recharge dès que la connexion revient.</p></div>'
+  + '<script>addEventListener("online", () => location.reload()); setInterval(() => location.reload(), 30000);<\/script></body></html>';
+self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(COQUE)).then(() => self.skipWaiting())); });
+self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener('fetch', (e) => {
+  const r = e.request, u = new URL(r.url);
+  if (r.method !== 'GET' || u.origin !== location.origin) return;
+  if (r.mode === 'navigate') {
+    e.respondWith(fetch(r).catch(() => new Response(HORS_LIGNE, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })));
+    return;
+  }
+  if (COQUE.includes(u.pathname) || u.pathname.startsWith('/static/')) e.respondWith(caches.match(r).then((m) => m || fetch(r)));
+});
+"""
 # Feux renvoyés par le backend santé -> classes d'état du tableau de bord.
 templates.env.globals["FEU_STATUS"] = {"vert": "ok", "orange": "warning", "jaune": "warning",
                                        "rouge": "critical", "gris": "unknown"}
@@ -212,6 +249,25 @@ def create_app(settings: EdgeSettings, dispatcher: Any = None, run_loop: bool = 
     @app.get("/favicon.ico", include_in_schema=False)
     def favicon() -> Response:
         return Response(FAVICON, media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
+
+    # Application installable (PWA) : manifeste, service worker et icônes, publics comme l'icône.
+    @app.get("/manifest.webmanifest", include_in_schema=False)
+    def manifest() -> Response:
+        return Response(json.dumps(MANIFEST, ensure_ascii=False), media_type="application/manifest+json",
+                        headers={"Cache-Control": "public, max-age=3600"})
+
+    @app.get("/sw.js", include_in_schema=False)
+    def service_worker() -> Response:
+        # Le nom de cache suit la version : une mise à jour remplace l'ancien cache.
+        js = SW_JS.replace("__VERSION__", __version__)
+        return Response(js, media_type="text/javascript", headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+
+    @app.get("/static/{nom}", include_in_schema=False)
+    def statique(nom: str) -> Response:
+        f = STATIC.get(nom)
+        if f is None:
+            raise HTTPException(404)
+        return Response(f[0], media_type=f[1], headers={"Cache-Control": "public, max-age=604800"})
 
     @app.get("/api/v1/summary")
     def summary(session: Session = Depends(db), user: str = Depends(current_user)) -> dict:

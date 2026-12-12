@@ -27,31 +27,35 @@
 
 {% block style %}
 <style>
-  /* ---- Bandeau d'état global ------------------------------------------ */
-  .hero { --hero: var(--unknown); display: flex; gap: 16px; align-items: center; padding: 18px; position: relative; overflow: hidden;
-          border-radius: 16px; border-color: color-mix(in srgb, var(--hero) 28%, var(--line));
-          background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--hero) 24%, var(--surface)) 0%, var(--surface) 62%); }
+  /* ---- Bandeau d'état global : jauge des domaines et message ---------- */
+  .hero { --hero: var(--unknown); display: flex; gap: 16px; align-items: center; padding: 14px 16px; border-radius: 16px;
+          border-color: color-mix(in srgb, var(--hero) 26%, var(--line)); }
   .hero.s-ok { --hero: var(--ok); } .hero.s-warning { --hero: var(--warning); }
   .hero.s-critical { --hero: var(--critical); } .hero.s-unknown { --hero: var(--unknown); }
-  .hero-icon { position: relative; flex: none; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center;
-               background: var(--hero); color: #fff; box-shadow: 0 6px 18px color-mix(in srgb, var(--hero) 45%, transparent); }
-  .hero-icon::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; border: 2px solid var(--hero); opacity: .3; }
-  .hero.s-critical .hero-icon::after { animation: halo 2s ease-out infinite; }
-  @keyframes halo { from { transform: scale(.85); opacity: .55; } to { transform: scale(1.25); opacity: 0; } }
-  .hero-icon svg { width: 26px; height: 26px; }
-  .hero h1 { font-size: 21px; font-weight: 800; letter-spacing: -.02em; }
-  .hero p { margin: 4px 0 0; color: var(--text-2); font-size: 14px; }
+  .ring { position: relative; flex: none; width: 92px; height: 92px; }
+  .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); display: block; }
+  .ring circle { fill: none; stroke-width: 3.6; }
+  .ring .fond { stroke: var(--line); }
+  .ring .g-ok { stroke: var(--ok); } .ring .g-warning { stroke: var(--warning); } .ring .g-critical { stroke: var(--critical); } .ring .g-unknown { stroke: var(--unknown); }
+  .ring .in { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; line-height: 1.05; }
+  .ring .in b { font-size: 27px; font-weight: 800; letter-spacing: -.02em; }
+  .ring .in small { display: block; font-size: 10.5px; font-weight: 600; color: var(--muted); }
+  .hero-txt { min-width: 0; }
+  .hero h1 { font-size: 19px; font-weight: 800; letter-spacing: -.02em; color: var(--hero); }
+  .hero.s-ok h1 { color: var(--text); }
+  .hero p { margin: 4px 0 0; color: var(--text-2); font-size: 13.5px; line-height: 1.4; }
   .live { display: inline-flex; align-items: center; gap: 6px; }
   .live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); animation: pulse 2s infinite; }
   @keyframes pulse { 50% { opacity: .35; } }
-  @media (prefers-reduced-motion: reduce) { .live::before, .hero-icon::after, .srow.s-critical .dot { animation: none !important; } }
-  @media (min-width: 720px) { .hero { padding: 22px 26px; } .hero h1 { font-size: 26px; } }
+  @media (prefers-reduced-motion: reduce) { .live::before, .srow.s-critical .dot { animation: none !important; } }
+  @media (min-width: 720px) { .hero { padding: 18px 22px; gap: 22px; } .ring { width: 104px; height: 104px; } .hero h1 { font-size: 24px; } .hero p { font-size: 14.5px; } }
 
   /* ---- Problèmes ------------------------------------------------------- */
-  .problems { display: grid; gap: 10px; }
+  .problems { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
   @media (min-width: 900px) { .problems { grid-template-columns: 1fr 1fr; } }
   .problem { padding: 14px 16px; border-left: 4px solid var(--unknown); }
   .problem.s-critical { border-left-color: var(--critical); } .problem.s-warning { border-left-color: var(--warning); }
+  .problem-top > div { min-width: 0; overflow-wrap: anywhere; }
   .problem-top { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; }
   .problem h3 { font-size: 16px; }
   .problem .msg { margin: 6px 0 8px; color: var(--text-2); font-size: 15px; }
@@ -62,7 +66,7 @@
   .acked { margin-top: 10px; font-size: 14px; color: var(--text-2); background: var(--surface-2); border-radius: var(--radius-sm); padding: 8px 10px; }
 
   /* ---- Domaines -------------------------------------------------------- */
-  .domains { display: grid; gap: 12px; align-items: start; }
+  .domains { display: grid; gap: 12px; align-items: start; grid-template-columns: minmax(0, 1fr); }
   @media (min-width: 720px) { .domains { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (min-width: 1100px) { .domains { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   .domain { scroll-margin-top: 70px; }
@@ -72,7 +76,8 @@
   .domain > summary:hover { background: var(--surface-2); }
   .domain > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .d-head { display: flex; align-items: center; gap: 10px; }
-  .d-head h3 { font-size: 16px; font-weight: 700; flex: 1; min-width: 0; }
+  .d-head h3 { font-size: 16px; font-weight: 700; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .d-head .pill, .check-head .pill, .problem-top .pill { white-space: normal; text-align: center; }
   .chev { flex: none; width: 20px; height: 20px; color: var(--muted); transition: transform .2s; }
   .domain[open] .chev { transform: rotate(180deg); }
   .d-figure { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
@@ -150,8 +155,7 @@
   .histo-ctl .field { flex: 1 1 160px; min-height: 40px; padding: 6px 10px; font-size: 15px; }
   .seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 99px; overflow: hidden; background: var(--surface-2); }
   .seg-b { border: 0; background: transparent; padding: 8px 12px; font-size: 13.5px; font-weight: 650; color: var(--text-2); cursor: pointer; min-height: 38px; }
-  .seg-b.on { background: var(--accent); color: #fff; }
-  @media (prefers-color-scheme: dark) { .seg-b.on { color: #0f1115; } }
+  .seg-b.on { background: var(--accent); color: var(--on-accent); }
   .histo-chart { position: relative; touch-action: pan-y; }
   .histo-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
   .histo-chart .ax { stroke: var(--line); stroke-width: 1; } .histo-chart .tx { fill: var(--muted); font-size: 10.5px; font-family: var(--font); }
@@ -187,17 +191,12 @@
   /* ---- Vue simple : tout tient sur un écran de téléphone ---------------- */
   html:not([data-mode="expert"]) main { padding-top: 10px; padding-bottom: 8px; }
   html:not([data-mode="expert"]) footer { display: none; }
-  html:not([data-mode="expert"]) .hero { padding: 14px 16px; gap: 14px; }
-  html:not([data-mode="expert"]) .hero-icon { width: 42px; height: 42px; }
-  html:not([data-mode="expert"]) .hero-icon svg { width: 22px; height: 22px; }
-  html:not([data-mode="expert"]) .hero h1 { font-size: 19px; }
-  html:not([data-mode="expert"]) .hero p { margin-top: 2px; font-size: 13px; }
   html:not([data-mode="expert"]) .hero br { display: none; }
-  html:not([data-mode="expert"]) .hero .live { margin-left: 8px; }
+  html:not([data-mode="expert"]) .hero .live { display: flex; margin-top: 2px; }
 
   /* Repères : quatre pastilles lumineuses */
   details.list > summary.sum-btn { justify-content: space-between; }
-  details.list > summary.sum-btn .btn { pointer-events: none; min-height: 40px; }
+  details.list > summary.sum-btn .btn { pointer-events: none; min-height: 40px; min-width: 0; white-space: normal; text-align: left; padding-top: 6px; padding-bottom: 6px; }
   details.list[open] > summary.sum-btn .btn { opacity: .8; }
   .reperes { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(var(--nr, 4), minmax(0, 1fr)); gap: 8px; }
   .repere.lien { cursor: pointer; }
@@ -205,41 +204,70 @@
             padding: 10px 4px 9px; background: var(--surface); border: 1px solid var(--line); border-radius: 11px;
             font-size: 12.5px; font-weight: 700; box-shadow: var(--shadow); }
   .repere .rn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @media (max-width: 400px) { .reperes { gap: 6px; } .repere { padding: 9px 1px 8px; font-size: 11px; letter-spacing: -.02em; } }
   .repere .dot { width: 14px; height: 14px; background: var(--c); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 20%, transparent), 0 0 14px color-mix(in srgb, var(--c) 55%, transparent); }
   .repere.s-ok { --c: var(--ok); } .repere.s-warning { --c: var(--warning); } .repere.s-critical { --c: var(--critical); }
   .repere.s-warning, .repere.s-critical { border-color: color-mix(in srgb, var(--c) 40%, var(--line));
             background: linear-gradient(180deg, color-mix(in srgb, var(--c) 14%, var(--surface)), var(--surface)); }
 
-  /* Vue simple : tuiles, tout tient sur un écran de téléphone */
-  .simple { margin-top: 10px; --n: 10; --r: 5; }
-  /* Téléphone : 3 colonnes, tuile verticale (feu au-dessus du nom) ; la hauteur des rangées se partage
-     l'écran restant pour que tout tienne sans défilement (--r = nombre de rangées). */
-  .srows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px;
-           grid-template-columns: repeat(3, minmax(0, 1fr));
-           grid-auto-rows: clamp(46px, calc((100dvh - 262px - env(safe-area-inset-bottom) - 8px * (var(--r) - 1)) / var(--r)), 96px); }
+  /* Vue simple : une carte par sujet à traiter, puis les domaines au vert, le tout sur un écran de téléphone. */
+  .simple { margin-top: 4px; }
+  .s-sec { display: flex; align-items: baseline; gap: 8px; margin: 12px 2px 6px; font-size: 12px; font-weight: 800; letter-spacing: .06em;
+           text-transform: uppercase; color: var(--muted); }
+  .s-sec .n { font-variant-numeric: tabular-nums; }
+  .srows { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
   .srows > li { min-width: 0; }
-  .srow { --c: var(--unknown); width: 100%; height: 100%; display: flex; align-items: center; gap: 12px; padding: 0 12px 0 14px; cursor: pointer;
-          background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow);
-          text-align: left; color: var(--text); transition: transform .12s, box-shadow .12s; -webkit-tap-highlight-color: transparent; }
-  .srow:active { transform: scale(.97); }
-  .srow .dot { width: 14px; height: 14px; background: var(--c); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 18%, transparent); }
-  .srow .txt { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-  .srow .nom { font-size: 14.5px; font-weight: 650; line-height: 1.2; letter-spacing: -.005em; overflow-wrap: anywhere;
-               display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .srow .sub { font-size: 12px; font-weight: 600; color: var(--c); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .simple:not(.tout) .srows > li.plus { display: none; }
+  .simple.tout .srows > li.groupe { display: none; }
+  .srow { --c: var(--unknown); width: 100%; min-height: 52px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
+          column-gap: 10px; padding: 7px 12px; cursor: pointer; text-align: left; color: var(--text);
+          background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--c); border-radius: 12px; box-shadow: var(--shadow);
+          transition: transform .12s; -webkit-tap-highlight-color: transparent; }
+  .srow:active { transform: scale(.98); }
+  .srow:hover { background: var(--surface-2); }
+  .srow .dot { background: var(--c); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 18%, transparent); }
+  .srow .txt { min-width: 0; display: flex; flex-direction: column; }
+  .srow .nom { font-size: 15px; font-weight: 700; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .srow .sub { font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .srow .tag { font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 99px; color: var(--c); background: color-mix(in srgb, var(--c) 13%, var(--surface)); white-space: nowrap; }
   .srow.s-ok { --c: var(--ok); } .srow.s-warning { --c: var(--warning); } .srow.s-critical { --c: var(--critical); }
-  .srow.s-warning, .srow.s-critical { border-color: color-mix(in srgb, var(--c) 40%, var(--line));
-          background: linear-gradient(135deg, color-mix(in srgb, var(--c) 16%, var(--surface)), var(--surface) 80%); }
+  .srow.s-critical { background: linear-gradient(90deg, color-mix(in srgb, var(--critical) 9%, var(--surface)), var(--surface) 70%); }
   .srow.s-critical .dot { animation: pulse 1.6s infinite; }
-  @media (max-width: 719px) {
-    .srow { flex-direction: column; justify-content: center; align-items: center; gap: 5px; padding: 6px 6px; border-radius: 10px; text-align: center; }
-    .srow .dot { width: 12px; height: 12px; }
-    .srow .txt { align-items: center; max-width: 100%; }
-    .srow .nom { font-size: 12.5px; line-height: 1.15; }
-    .srow .sub { font-size: 10.5px; }
+  .srow.s-groupe { --c: var(--warning); }
+  .sok { list-style: none; margin: 0; padding: 6px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 6px;
+         background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+  .sok > li { min-width: 0; }
+  .sok button { --c: var(--ok); width: 100%; min-height: 32px; display: flex; align-items: center; gap: 8px; padding: 4px 8px; border: 0; border-radius: 8px;
+                background: transparent; color: var(--text); font-size: 13.5px; font-weight: 600; text-align: left; cursor: pointer; }
+  .sok button:hover { background: var(--surface-2); }
+  .sok button.s-surch { --c: var(--surch); color: var(--surch); }
+  .sok .dot { width: 8px; height: 8px; background: var(--c); }
+  .sok .nom { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Panneau de raison : monte du bas sur téléphone, centré sur ordinateur. */
+  .sheet { border: 0; padding: 8px 18px calc(18px + env(safe-area-inset-bottom)); width: 100%; max-width: 520px; margin: auto auto 0;
+           border-radius: 20px 20px 0 0; background: var(--surface); color: var(--text); box-shadow: 0 -12px 40px rgba(0, 0, 0, .25); }
+  .sheet::backdrop { background: rgba(10, 12, 16, .45); }
+  .sheet[open] { animation: monte .2s ease-out; }
+  @keyframes monte { from { transform: translateY(30px); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .sheet[open] { animation: none; } }
+  @media (min-width: 720px) { .sheet { margin: auto; border-radius: 20px; padding-bottom: 18px; } .sheet .grip { display: none; } }
+  .sheet .grip { width: 40px; height: 4px; border-radius: 9px; background: var(--line-strong); margin: 0 auto 12px; }
+  .sheet h2 { font-size: 19px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .sheet ul { list-style: none; margin: 12px 0 6px; padding: 0; display: grid; gap: 8px; }
+  .sheet li { --c: var(--unknown); display: flex; gap: 10px; align-items: baseline; font-size: 15px; color: var(--text-2); }
+  .sheet li strong { color: var(--text); }
+  .sheet ul.rs { margin: 0; gap: 6px; list-style: none; padding: 0; }
+  .sheet ul.rs li { display: list-item; font-size: 14.5px; }
+  .sheet li .dot { background: var(--c); position: relative; top: 1px; }
+  .sheet li.s-warning { --c: var(--warning); } .sheet li.s-critical { --c: var(--critical); } .sheet li.s-surch { --c: var(--surch); }
+  .sheet .when { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+  .sheet-act { display: grid; gap: 6px; margin-top: 16px; }
+  .srow:focus-visible, .sok button:focus-visible, .repere.lien:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (min-width: 720px) { .sok { grid-template-columns: repeat(3, minmax(0, 1fr)); } .srow .nom { font-size: 16px; } }
+  @media (min-width: 960px) {
+    .simple { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 24px; align-items: start; }
+    .sok { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
-  @media (min-width: 720px) { .srows { gap: 10px; grid-auto-rows: 84px; } .srow .nom { font-size: 16px; } }
-  @media (min-width: 1100px) { .srows { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 </style>
 {% endblock %}
 
@@ -284,6 +312,23 @@
       <ul>{% for l in pq[:8] %}<li>{{ l }}</li>{% endfor %}{% if pq|length > 8 %}<li>… et {{ pq|length - 8 }} autre(s)</li>{% endif %}</ul></div>
     {% endif %}
   {% endif %}
+{% endmacro %}
+
+{# Raison d'une alerte pour la vue simple : phrases de l'indicateur coupées avant « : » (là où viennent
+   les noms de comptes, de machines...), sinon le nombre d'éléments en anomalie par liste, sinon le compteur. #}
+{% macro raisons_publiques(i) %}
+  {% set d = i.details if i.details is mapping else {} %}
+  {% set ns = namespace(n=0) %}
+  {% if not i.surcharge %}{% for l in (d.get('_pourquoi') or [])[:4] %}{% set t = l.split(' : ')[0] %}{% if t.count('(') > t.count(')') %}{% set t = t.rsplit('(', 1)[0].rstrip(' ,') %}{% endif %}<li>{{ t }}</li>{% set ns.n = ns.n + 1 %}{% endfor %}{% endif %}
+  {% if not ns.n %}
+    {% for k, v in d.items() if not k.startswith('_') and v is iterable and v is not string and v is not mapping %}
+      {% set vus = v|select('mapping')|rejectattr('faux_positif')|list %}
+      {% set nko = vus|selectattr('feu', 'equalto', 'rouge')|list|length %}{% set nw = vus|selectattr('feu', 'in', ['orange', 'jaune'])|list|length %}
+      {% if nko or nw %}<li>{{ label(k) }} : {% if nko %}<span class="num">{{ nko }}</span> en anomalie{% endif %}{% if nko and nw %}, {% endif %}{% if nw %}<span class="num">{{ nw }}</span> à surveiller{% endif %}</li>{% set ns.n = ns.n + 1 %}{% endif %}
+    {% endfor %}
+  {% endif %}
+  {% set cpt = d.get('_compteur') %}
+  {% if not ns.n and cpt is mapping and cpt.get('total') and not cpt.get('info') %}<li><span class="num">{{ cpt.total - (cpt.ok or 0) }}</span> {{ cpt.get('unite', 'éléments') }} en défaut sur <span class="num">{{ cpt.total }}</span></li>{% endif %}
 {% endmacro %}
 
 {% macro fp_form(chk, k, it) %}
@@ -420,17 +465,21 @@
 {% set nb_pb = problems|length %}{% set nb_att = attention|length %}
 {% set stale = summary.cores|selectattr('age_s', 'gt', heartbeat_timeout)|list %}
 
+{% set cats = summary.categories %}{% set n_tot = cats|length %}
+{% set n_ok = cats|selectattr('status', 'equalto', 'ok')|list|length %}
 <section class="card hero s-{{ summary.status }}" aria-live="polite">
-  <div class="hero-icon" aria-hidden="true">
-    {% if summary.status == 'ok' %}
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
-    {% elif summary.status == 'unknown' %}
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
-    {% else %}
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v5"/><path d="M12 16.5h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
-    {% endif %}
+  {% if n_tot %}
+  <div class="ring" role="img" aria-label="{{ n_ok }} domaine{{ 's' if n_ok > 1 }} sur {{ n_tot }} au vert">
+    <svg viewBox="0 0 36 36" aria-hidden="true"><circle class="fond" cx="18" cy="18" r="15.9"/>
+      {% set ns = namespace(off=0) %}
+      {% for st in ['ok', 'warning', 'unknown', 'critical'] %}{% set n = cats|selectattr('status', 'equalto', st)|list|length %}{% if n %}
+      {% set part = 100 * n / n_tot %}<circle class="g-{{ st }}" cx="18" cy="18" r="15.9" pathLength="100" stroke-dasharray="{{ '%.2f'|format(part) }} 100" stroke-dashoffset="{{ '%.2f'|format(-ns.off) }}"/>{% set ns.off = ns.off + part %}
+      {% endif %}{% endfor %}
+    </svg>
+    <div class="in" aria-hidden="true"><div><b class="num">{{ n_ok }}</b><small>sur {{ n_tot }} au vert</small></div></div>
   </div>
-  <div>
+  {% endif %}
+  <div class="hero-txt">
     <h1>
       {% if not summary.categories %}En attente des premières données
       {% elif summary.status == 'ok' %}Tout fonctionne normalement
@@ -439,7 +488,7 @@
       {% else %}État partiellement inconnu{% endif %}
     </h1>
     <p>
-      {% if nb_pb %}<strong>{{ nb_pb }} incident{{ 's' if nb_pb > 1 }}</strong> · {% endif %}{% if nb_att %}{{ nb_att }} point{{ 's' if nb_att > 1 }} d'attention · {% endif %}{{ summary.categories|length }} domaines surveillés{% if surcharges %} · <a href="/?mode=expert#surcharges">{{ surcharges|length }} faux positif{{ 's' if surcharges|length > 1 }} déclaré{{ 's' if surcharges|length > 1 }} à la main</a>{% endif %}<br>
+      {% if nb_pb %}<strong>{{ nb_pb }} incident{{ 's' if nb_pb > 1 }}</strong> · {% endif %}{% if nb_att %}{{ nb_att }} point{{ 's' if nb_att > 1 }} d'attention{% if surcharges %} · {% endif %}{% endif %}{% if not nb_pb and not nb_att %}{{ n_tot }} domaines surveillés{% if surcharges %} · {% endif %}{% endif %}{% if surcharges %}<a href="/?mode=expert#surcharges">{{ surcharges|length }} faux positif{{ 's' if surcharges|length > 1 }} déclaré{{ 's' if surcharges|length > 1 }} à la main</a>{% endif %}<br>
       <span class="live">Mis à jour à <span class="num">{{ now|paris('%H:%M:%S') }}</span></span>
     </p>
   </div>
@@ -449,7 +498,7 @@
 {% if reperes %}
 <ul class="reperes" aria-label="Sites et liaisons clés" style="--nr: {{ reperes|length }}">
   {% for r in reperes %}
-  <li class="repere s-{{ r.status }}{{ ' lien' if r.categorie }}" title="{{ r.detail }}"{% if r.categorie %} role="button" tabindex="0" data-cible="dom-{{ r.categorie }}" onclick="versExpert(this.dataset.cible)"{% endif %}>
+  <li class="repere s-{{ r.status }}{{ ' lien' if r.categorie }}" title="{{ r.detail }}"{% if r.categorie %} role="button" tabindex="0" data-cible="dom-{{ r.categorie }}" onclick="versExpert(this.dataset.cible)" onkeydown="toucheBouton(event)"{% endif %}>
     <span class="dot d-{{ r.status }}"></span><span class="rn">{{ r.nom }}</span>
     <span class="sr">{{ STATUT[r.status] }} : {{ r.detail }}</span>
   </li>
@@ -469,17 +518,72 @@
 {# Vue simple : un feu et un nom par domaine, les plus graves en premier. Un appui ouvre le détail en mode expert. #}
 {% set en_repere = (reperes or [])|selectattr('categorie', 'defined')|map(attribute='categorie')|list %}
 {% set doms = summary.categories|rejectattr('category', 'in', en_repere)|sort(attribute='category')|sort(attribute='severity', reverse=true) %}
-<section class="simple v-simple" data-expert="{{ 1 if expert else 0 }}" style="--n: {{ [doms|length, 1]|max }}; --r: {{ (([doms|length, 1]|max) + 2) // 3 }}" aria-label="État par domaine">
-  <ul class="srows">
-  {% for c in doms %}
-    <li><button type="button" class="srow s-{{ vs(c) }}" data-cible="dom-{{ c.category }}" onclick="versExpert(this.dataset.cible)"
-                aria-label="{{ c.category }} : {{ vl(c) }}{% if c.depuis %} {{ c.depuis }}{% endif %}. Voir le détail">
-      <span class="dot"></span>
-      <span class="txt"><span class="nom">{{ c.category }}</span>{% if c.depuis %}<span class="sub">{{ c.depuis }}</span>{% endif %}</span>
-    </button></li>
+{% set a_traiter = doms|rejectattr('status', 'equalto', 'ok')|list %}
+{% set au_vert = doms|selectattr('status', 'equalto', 'ok')|list %}
+{% set TAG = {'critical': 'Incident', 'warning': 'Attention', 'unknown': 'Inconnu', 'surch': 'Faux positif'} %}
+{# Au-delà de 4 sujets, les suivants se regroupent dans une carte « +N » qui les déplie. #}
+{% set coupe = 3 if a_traiter|length > 4 else 4 %}
+<section class="simple v-simple" data-expert="{{ 1 if expert else 0 }}" aria-label="État par domaine">
+  {% if a_traiter %}
+  <div>
+    <h2 class="s-sec">À traiter <span class="n">{{ a_traiter|length }}</span></h2>
+    <ul class="srows">
+    {% for c in a_traiter %}
+      {% set agg = (c.compteurs.values()|list|first) if c.compteurs else none %}
+      <li{% if loop.index > coupe %} class="plus"{% endif %}><button type="button" class="srow s-{{ vs(c) }}" data-cible="dom-{{ c.category }}" onclick="voirRaison(this)" aria-haspopup="dialog"
+                  aria-label="{{ c.category }} : {{ vl(c) }}{% if c.depuis %} {{ c.depuis }}{% endif %}. Voir la raison">
+        <span class="dot"></span>
+        <span class="txt"><span class="nom">{{ c.category }}</span>
+          {% if c.depuis or agg %}<span class="sub">{{ c.depuis or '' }}{% if c.depuis and agg %} · {% endif %}{% if agg %}<span class="num">{{ agg.ok }}/{{ agg.total }}</span> {{ c.compteurs.keys()|list|first }}{% endif %}</span>{% endif %}</span>
+        <span class="tag">{{ TAG.get(vs(c)|trim, 'Attention') }}</span>
+      </button></li>
+    {% endfor %}
+    {% if a_traiter|length > coupe %}{% set reste = a_traiter[coupe:] %}
+      <li class="groupe"><button type="button" class="srow s-groupe" onclick="this.closest('.simple').classList.add('tout')" aria-expanded="false"
+                  aria-label="Voir les {{ reste|length }} autres sujets à traiter : {{ reste|map(attribute='category')|join(', ') }}">
+        <span class="dot"></span>
+        <span class="txt"><span class="nom">{{ reste|map(attribute='category')|join(' · ') }}</span><span class="sub">Toucher pour voir les {{ reste|length }} autres sujets</span></span>
+        <span class="tag">+{{ reste|length }}</span>
+      </button></li>
+    {% endif %}
+    </ul>
+  </div>
+  {% endif %}
+  {# Raison publique de chaque alerte : nom du contrôle et chiffres, jamais le message ni les listes (noms, adresses). #}
+  {% for c in a_traiter %}
+  <div class="raison" id="r-dom-{{ c.category }}" hidden>
+    <ul>
+    {% for i in by_cat.get(c.category, []) if i.status != 'ok' %}
+      {% set cpt = (i.details or {}).get('_compteur') if i.details is mapping else none %}
+      <li class="s-{{ vs(i) }}"><span class="dot"></span><span>{% if i.name != c.category %}<strong>{{ i.name }}</strong>{% endif %}{% if i.surcharge and i.status != 'critical' %} (faux positif déclaré){% endif %}
+        {% set rs = raisons_publiques(i)|trim %}{% if rs %}<ul class="rs">{{ rs }}</ul>{% else %}{{ ' : ' if i.name != c.category }}{{ STATUT[i.status] if i.name == c.category else STATUT[i.status]|lower }}{% endif %}</span></li>
+    {% endfor %}
+    </ul>
+    {% if c.depuis %}<p class="when">Dans cet état {{ c.depuis }}.</p>{% endif %}
+  </div>
   {% endfor %}
-  </ul>
+  {% if au_vert %}
+  <div>
+    <h2 class="s-sec">Au vert <span class="n">{{ au_vert|length }}</span></h2>
+    <ul class="sok">
+    {% for c in au_vert %}
+      <li><button type="button" class="s-{{ vs(c) }}" data-cible="dom-{{ c.category }}" onclick="versExpert(this.dataset.cible)"
+                  aria-label="{{ c.category }} : {{ vl(c) }}. Voir le détail"><span class="dot"></span><span class="nom">{{ c.category }}</span></button></li>
+    {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
 </section>
+
+<dialog class="sheet" id="sheet" aria-labelledby="sheet-titre">
+  <div class="grip" aria-hidden="true"></div>
+  <h2 id="sheet-titre"></h2>
+  <div id="sheet-corps"></div>
+  <div class="sheet-act">
+    <button type="button" class="btn primary block" id="sheet-plus">En savoir plus en mode expert</button>
+    <button type="button" class="btn ghost block" onclick="document.getElementById('sheet').close()">Fermer</button>
+  </div>
+</dialog>
 
 {% if expert %}
 <div class="v-expert">
@@ -904,6 +1008,20 @@
     if (domaine) retour += '&d=' + encodeURIComponent(domaine.replace(/^dom-/, ''));
     location.href = '/parametres?next=' + encodeURIComponent(retour);
   }
+  // Les feux d'accueil sont des éléments de liste : Entrée et Espace les activent comme un bouton.
+  // Carte en alerte : la raison (sans détail sensible) dans un panneau, puis le détail complet en mode expert.
+  function voirRaison(b) {
+    const r = document.getElementById('r-' + b.dataset.cible), sh = document.getElementById('sheet');
+    if (!r || !sh.showModal) return versExpert(b.dataset.cible);
+    const t = document.getElementById('sheet-titre');
+    t.textContent = b.querySelector('.nom').textContent + ' ';
+    const tag = b.querySelector('.tag').cloneNode(true); tag.className = 'pill p-' + (b.className.match(/s-(\w+)/) || [, 'unknown'])[1]; t.appendChild(tag);
+    document.getElementById('sheet-corps').innerHTML = r.innerHTML;
+    document.getElementById('sheet-plus').onclick = () => { sh.close(); versExpert(b.dataset.cible); };
+    sh.showModal();
+  }
+  document.getElementById('sheet')?.addEventListener('click', e => { if (e.target.id === 'sheet') e.target.close(); });
+  function toucheBouton(e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } }
   function bouton() { document.documentElement.dataset.mode === 'expert' ? basculer('simple') : versExpert(); }
   function basculer(vers) {
     const m = vers || (document.documentElement.dataset.mode === 'expert' ? 'simple' : 'expert');
