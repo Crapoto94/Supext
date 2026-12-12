@@ -121,3 +121,9 @@ def test_sante_compteur_sauvegardes_veeam():
     assert _compteur(d, "sauvegardes") == {"ok": 129, "total": 141, "unite": "VM sauvegardées dans leur délai"}
     # Ancien format (repli sans inventaire Veeam) toujours compris
     assert _compteur({"reussies_24h": 14, "echecs_24h": 23}, "sauvegardes")["total"] == 37
+
+
+def test_sante_compteur_hyperviseur():
+    from supext.core.connectors.sante import _compteur
+    assert _compteur({"noeuds_total": 9, "noeuds_operationnels": 8}, "hyperviseur") == {
+        "ok": 8, "total": 9, "unite": "nœuds opérationnels"}
