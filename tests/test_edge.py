@@ -190,6 +190,36 @@ def test_for_minutes_evite_faux_positifs(dispatcher):
         assert len(dispatcher.sent) == 2
 
 
+def test_orange_jamais_un_incident(dispatcher):
+    """Même une règle de configuration réglée sur « warning » n'alerte pas sur un orange."""
+    from fastapi.testclient import TestClient
+
+    from supext.edge.app import create_app
+    settings = make_settings(rules=[{
+        "name": "Tout", "match": {"min_status": "warning"},
+        "steps": [{"after_minutes": 0, "groups": ["astreinte"], "channels": ["sms"]}],
+    }])
+    app = create_app(settings, dispatcher=dispatcher, run_loop=False)
+    with TestClient(app) as c:
+        c.post("/api/v1/ingest", json=payload(Status.WARNING), headers=AUTH)
+        cycle(app)
+        assert dispatcher.sent == [] and c.get("/api/v1/alerts").json() == []
+        c.post("/api/v1/ingest", json=payload(Status.CRITICAL), headers=AUTH)
+        cycle(app)
+        assert len(dispatcher.sent) == 1
+
+
+def test_tableau_orange_en_point_d_attention(dispatcher):
+    app, c = _admin_client(dispatcher)
+    _ingest_indicateurs(c, Status.WARNING)
+    page = c.get("/?mode=expert").text
+    assert "Points d'attention" in page and "aucun incident" in page
+    assert "Incidents en cours" not in page and "Je m'en occupe" not in page
+    _ingest_indicateurs(c, Status.WARNING, internet=Status.CRITICAL)
+    page = c.get("/?mode=expert").text
+    assert "Incidents en cours" in page and "1 incident" in page and "1 point d'attention" in page
+
+
 # -- Surveillance du Core ------------------------------------------------------
 
 def test_core_silencieux_alerte(dispatcher):
@@ -375,7 +405,12 @@ def test_regle_sms_sur_indicateur_coche(dispatcher):
     cycle(app)
     assert dispatcher.sent == []
 
+    # Un orange n'est pas un incident : pas d'alerte, même si la règle a été demandée à « unknown »
     _ingest_indicateurs(c, Status.WARNING)
+    cycle(app)
+    assert dispatcher.sent == []
+
+    _ingest_indicateurs(c, Status.CRITICAL)
     cycle(app)
     assert [(n.channel, n.targets) for n in dispatcher.sent] == [("sms", ["0612345678"])]
     assert "Réseau (switchs)" in dispatcher.sent[0].body and dispatcher.sent[0].body.startswith("Supext")

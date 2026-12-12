@@ -1,10 +1,10 @@
 """Moteur de règles : décide qui prévenir, par quel canal, et quand escalader.
 
 Cycle de vie d'une alerte (une par couple règle × contrôle) :
-  ouverture  -> l'état atteint min_status depuis au moins for_minutes
+  ouverture  -> l'état atteint min_status depuis au moins for_minutes ; un orange (avertissement)
+                ou un gris (inconnu) n'est jamais un incident : seul le rouge (critique) alerte
   étapes     -> chaque étape part quand after_minutes est écoulé depuis l'ouverture,
                 sauf si le contrôle a été acquitté (l'escalade s'arrête)
-  aggravation -> warning puis critical : l'alerte repart à la première étape
   fermeture  -> l'état repasse sous le seuil ; message de rétablissement
                 aux destinataires déjà prévenus
 """
@@ -48,8 +48,17 @@ def matches(m: Match, s: CheckState) -> bool:
     return True
 
 
+# Un orange est un point d'attention, pas un incident : quel que soit le seuil d'une règle,
+# seul un contrôle critique ouvre une alerte.
+SEUIL_INCIDENT = Status.CRITICAL
+
+
+def seuil_effectif(min_status: Status) -> int:
+    return max(min_status.severity, SEUIL_INCIDENT.severity)
+
+
 def _is_active(rule: Rule, s: CheckState, now: datetime) -> bool:
-    return (Status(s.status).severity >= rule.match.min_status.severity
+    return (Status(s.status).severity >= seuil_effectif(rule.match.min_status)
             and now - s.status_since >= timedelta(minutes=rule.for_minutes))
 
 

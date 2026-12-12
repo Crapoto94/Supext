@@ -324,7 +324,7 @@
 {% endmacro %}
 
 {% block content %}
-{% set nb_pb = problems|length %}
+{% set nb_pb = problems|length %}{% set nb_att = attention|length %}
 {% set stale = summary.cores|selectattr('age_s', 'gt', heartbeat_timeout)|list %}
 
 <section class="card hero s-{{ summary.status }}" aria-live="polite">
@@ -342,11 +342,11 @@
       {% if not summary.categories %}En attente des premières données
       {% elif summary.status == 'ok' %}Tout fonctionne normalement
       {% elif summary.status == 'critical' %}Incident en cours
-      {% elif summary.status == 'warning' %}Point{{ 's' if nb_pb > 1 }} d'attention
+      {% elif summary.status == 'warning' %}Point{{ 's' if nb_att > 1 }} d'attention, aucun incident
       {% else %}État partiellement inconnu{% endif %}
     </h1>
     <p>
-      {% if nb_pb %}<strong>{{ nb_pb }} problème{{ 's' if nb_pb > 1 }}</strong> · {% endif %}{{ summary.categories|length }} domaines surveillés<br>
+      {% if nb_pb %}<strong>{{ nb_pb }} incident{{ 's' if nb_pb > 1 }}</strong> · {% endif %}{% if nb_att %}{{ nb_att }} point{{ 's' if nb_att > 1 }} d'attention · {% endif %}{{ summary.categories|length }} domaines surveillés<br>
       <span class="live">Mis à jour à <span class="num">{{ now|paris('%H:%M:%S') }}</span></span>
     </p>
   </div>
@@ -391,7 +391,7 @@
 <div class="v-expert">
 {% if problems %}
 <section class="section" aria-labelledby="t-pb">
-  <div class="section-head"><h2 id="t-pb">À traiter</h2><span class="count">{{ nb_pb }}</span></div>
+  <div class="section-head"><h2 id="t-pb">Incidents en cours</h2><span class="count">{{ nb_pb }}</span></div>
   <div class="problems">
   {% for p in problems %}
     <article class="card problem s-{{ p.status }}">
@@ -411,6 +411,25 @@
           <button class="btn" type="submit">Je m'en occupe</button>
         </form>
       {% endif %}
+    </article>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if attention %}
+<section class="section" aria-labelledby="t-att">
+  <div class="section-head"><h2 id="t-att">Points d'attention</h2><span class="count">{{ nb_att }}</span></div>
+  <p class="when" style="margin:0 0 8px">Orange ou inconnu : à surveiller, ce ne sont pas des incidents et ils ne déclenchent pas d'alerte.</p>
+  <div class="problems">
+  {% for p in attention %}
+    <article class="card problem s-{{ p.status }}">
+      <div class="problem-top">
+        <div><h3>{{ p.name }}</h3>{% if p.category != p.name %}<div class="when">{{ p.category }}</div>{% endif %}</div>
+        <span class="pill p-{{ p.status }}">{{ STATUT[p.status] }}</span>
+      </div>
+      <p class="msg">{{ p.message }}</p>
+      <div class="when">Depuis {{ p.since }} ({{ p.since_dt|paris('%d/%m à %H:%M') }})</div>
     </article>
   {% endfor %}
   </div>

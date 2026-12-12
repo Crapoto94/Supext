@@ -18,10 +18,9 @@ from .db import AlertContact, AlertRule
 from .settings import Contact, EdgeSettings, Group, Match, Rule, Step
 
 # Seuils proposés dans l'interface : « n'est pas vert » = tout sauf OK.
+# Un orange (avertissement) n'est pas un incident : les règles n'alertent que sur le rouge.
 SEUILS = {
-    Status.UNKNOWN.value: "n'est plus vert",
-    Status.WARNING.value: "passe en avertissement ou critique",
-    Status.CRITICAL.value: "passe en critique",
+    Status.CRITICAL.value: "passe en rouge (critique)",
 }
 
 

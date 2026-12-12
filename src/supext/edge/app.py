@@ -260,10 +260,12 @@ def create_app(settings: EdgeSettings, dispatcher: Any = None, run_loop: bool = 
         by_cat: dict[str, list[dict]] = defaultdict(list)
         for s in states:
             by_cat[s.category].append(_state_dict(s, now))
-        problems = sorted((d for items in by_cat.values() for d in items if d["status"] != "ok"),
-                          key=lambda d: -Status(d["status"]).severity)
+        # Seul un rouge (critique) est un incident ; un orange ou un gris est un point d'attention.
+        incidents = [d for items in by_cat.values() for d in items if d["status"] == Status.CRITICAL.value]
+        attention = sorted((d for items in by_cat.values() for d in items if d["status"] in (Status.WARNING.value, Status.UNKNOWN.value)),
+                           key=lambda d: -Status(d["status"]).severity)
         return templates.TemplateResponse(request, "dashboard.html", {
-            "summary": data, "by_cat": dict(sorted(by_cat.items())), "problems": problems,
+            "summary": data, "by_cat": dict(sorted(by_cat.items())), "problems": incidents, "attention": attention,
             "status_fr": STATUS_FR, "user": user, "now": now,
             "heartbeat_timeout": settings.heartbeat_timeout,
             # Le détail (mode expert) n'est servi qu'avec le mot de passe des Paramètres.

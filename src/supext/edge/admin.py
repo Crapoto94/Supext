@@ -272,7 +272,7 @@ def rule_form(request: Request, rid: str):  # type: ignore[no-untyped-def]
         rule = session.get(AlertRule, int(rid)) if rid.isdigit() else None
         if rule is None:
             rule = AlertRule(name="", active=True, all_checks=False, checks=[], contact_ids=[],
-                             min_status="unknown", for_minutes=0, notify_recovery=True)
+                             min_status="critical", for_minutes=0, notify_recovery=True)
         contacts = list(session.scalars(select(AlertContact).order_by(AlertContact.name)))
         by_cat: dict[str, list[CheckState]] = defaultdict(list)
         for c in session.scalars(select(CheckState).order_by(CheckState.category, CheckState.name)):
@@ -286,12 +286,14 @@ def rule_form(request: Request, rid: str):  # type: ignore[no-untyped-def]
 @router.post("/parametres/regles/enregistrer")
 def rule_save(request: Request, rid: str = Form(""), name: str = Form(...), active: bool = Form(False),
               all_checks: bool = Form(False), checks: list[str] = Form(default=[]),
-              contacts: list[int] = Form(default=[]), min_status: str = Form("unknown"),
+              contacts: list[int] = Form(default=[]), min_status: str = Form("critical"),
               for_minutes: float = Form(0), notify_recovery: bool = Form(False)) -> RedirectResponse:
     if r := _refuse(request):
         return r
+    # Seul le rouge alerte (un orange n'est pas un incident) : tout autre seuil, y compris celui
+    # d'un ancien formulaire, est ramené à « critique ».
     if min_status not in SEUILS:
-        return _back("Seuil inconnu", ok=False, anchor="regles")
+        min_status = "critical"
     if not all_checks and not checks:
         return _back("Cochez au moins un indicateur, ou « Tous les indicateurs »", ok=False, anchor="regles")
     with request.app.state.sessions() as session, session.begin():
@@ -346,7 +348,8 @@ async def rule_test(request: Request, rid: int) -> RedirectResponse:
         states = list(session.scalars(select(CheckState)))
         watched = states if rule.all_checks else [s for s in states if f"{s.source}/{s.key}" in (rule.checks or [])]
         from supext.common.models import Status
-        seuil = Status(rule.min_status).severity
+        from .rules import seuil_effectif
+        seuil = seuil_effectif(Status(rule.min_status) if rule.min_status in {st.value for st in Status} else Status.CRITICAL)
         hors = [s for s in watched if Status(s.status).severity >= seuil]
         name = rule.name
     if not phones:

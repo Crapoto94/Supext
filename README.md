@@ -75,6 +75,7 @@ Pour ajouter un outil :
 Elles se configurent dans `config/edge.yaml`. Chaque règle a :
 
 - un **filtre** (`source`, `category`, `key`, `name`, avec jokers) et un **seuil** `min_status` ;
+- seul un état **critique (rouge)** est un incident et déclenche une alerte : un orange (avertissement) ou un gris (inconnu) est un point d'attention, affiché à part sur le tableau de bord, quel que soit `min_status` ;
 - un délai `for_minutes` contre les faux positifs ;
 - des **étapes** d'escalade (`after_minutes`, `groups`, `channels`).
 
