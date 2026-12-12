@@ -16,7 +16,7 @@
     --bg: #f4f5f7; --surface: #ffffff; --surface-2: #f8f9fb; --text: #15181e; --text-2: #4a5263; --muted: #7a8394;
     --line: #e6e8ec; --line-strong: #d5d9e0; --accent: #3156d3; --accent-soft: #eaefff;
     --ok: #16884a; --ok-soft: #e6f6ec; --warning: #b86e00; --warning-soft: #fff3dc;
-    --critical: #d12f2f; --critical-soft: #fdeaea; --unknown: #6b7385; --unknown-soft: #eef0f4;
+    --critical: #d12f2f; --critical-soft: #fdeaea; --unknown: #6b7385; --unknown-soft: #eef0f4; --surch: #7c3aed; --surch-soft: #f1eafe;
     --radius: 20px; --radius-sm: 10px; --shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 1px 3px rgba(16, 24, 40, .04);
     --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
@@ -26,7 +26,7 @@
       --bg: #0f1115; --surface: #171a21; --surface-2: #1c2029; --text: #eceef3; --text-2: #b9c0cd; --muted: #8b93a3;
       --line: #262b35; --line-strong: #323845; --accent: #8aa8ff; --accent-soft: #1d2640;
       --ok: #4cc983; --ok-soft: #14291d; --warning: #f2b24a; --warning-soft: #2f2410;
-      --critical: #ff7a7a; --critical-soft: #341719; --unknown: #a3abba; --unknown-soft: #222731;
+      --critical: #ff7a7a; --critical-soft: #341719; --unknown: #a3abba; --unknown-soft: #222731; --surch: #b794f6; --surch-soft: #261a3d;
       --shadow: none;
     }
   }
@@ -83,6 +83,7 @@
           font-size: 12.5px; font-weight: 650; white-space: nowrap; line-height: 1.4; }
   .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
   .pill.plain::before { display: none; }
+  .p-surch { background: var(--surch-soft); color: var(--surch); } .d-surch { background: var(--surch); } .c-surch { color: var(--surch); }
   .p-ok { background: var(--ok-soft); color: var(--ok); } .p-warning { background: var(--warning-soft); color: var(--warning); }
   .p-critical { background: var(--critical-soft); color: var(--critical); } .p-unknown { background: var(--unknown-soft); color: var(--unknown); }
   .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--unknown); }

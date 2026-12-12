@@ -28,6 +28,12 @@ def ref_element(it: dict[str, Any]) -> str:
     return str(it.get("ref") or it.get("nom") or it.get("titre") or "")
 
 
+def est_surcharge(details: dict[str, Any] | None) -> bool:
+    """Vrai si un faux positif déclaré à la main couvre un élément que la source signale toujours."""
+    return any(isinstance(it, dict) and it.get("faux_positif")
+               for k in listes_surchargeables(details) for it in (details or {}).get(k) or [])
+
+
 def listes_surchargeables(details: dict[str, Any] | None) -> list[str]:
     cfg = (details or {}).get("_surcharge")
     return list(cfg.get("listes") or []) if isinstance(cfg, dict) else []

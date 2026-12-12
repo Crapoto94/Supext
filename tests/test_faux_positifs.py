@@ -83,3 +83,17 @@ def test_surcharge_n_aggrave_jamais(expert_client):
     c.post("/api/v1/ingest", json=p.model_dump(mode="json"), headers=AUTH)
     _declarer(c, nom="X")
     assert _etat(c)["status"] == "warning"
+
+
+def test_violet_tant_que_la_source_signale(expert_client):
+    c = expert_client
+    _securite(c, [("i-1", "Campagne d'attaque IPL20")])
+    assert 'class="srow s-surch"' not in c.get("/").text
+    _declarer(c)
+    page = c.get("/").text
+    assert 'class="srow s-surch"' in page and "Faux positif déclaré · Avertissement" in page
+    assert 'dot d-surch' in page
+    # Studio IRS éteint l'incident de lui-même : plus de violet, la surcharge est signalée à retirer.
+    _securite(c, [])
+    page = c.get("/").text
+    assert 'class="srow s-surch"' not in page and "Faux positifs déclarés à la main" in page

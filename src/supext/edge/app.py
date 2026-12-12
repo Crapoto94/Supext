@@ -23,7 +23,7 @@ from supext.common.models import IngestPayload, Status
 from .auth import core_for_token, current_user
 from .db import Alert, CheckHistory, CheckState, CoreHeartbeat, NotificationLog, Surcharge, make_engine, make_sessionmaker, naive_utc
 from .ingest import apply_payload, check_heartbeats, purge_stale, reappliquer
-from .surcharges import listes_surchargeables
+from .surcharges import est_surcharge, listes_surchargeables
 from .kpi_history import RANGES, KpiHistory
 from .notifiers import Dispatcher
 from .rules import STATUS_FR, evaluate
@@ -372,6 +372,7 @@ def _state_dict(s: CheckState, now: datetime | None = None) -> dict:
         "age": _age(now, s.received_at), "since": _age(now, s.status_since),
         "measured_dt": s.measured_at, "since_dt": s.status_since, "received_dt": s.received_at,
         "ack_by": s.ack_by, "ack_comment": s.ack_comment,
+        "surcharge": est_surcharge(s.details),
     }
 
 
@@ -400,6 +401,7 @@ def _summary(session: Session, now: datetime) -> dict:
             agg["ok"] += int(cpt.get("ok", 0))
             agg["total"] += int(cpt["total"])
         c["counts"][s.status] += 1
+        c["surcharge"] = c.get("surcharge", False) or est_surcharge(s.details)
         c["status"] = Status.worst([c["status"], Status(s.status)])
         c.setdefault("_etats", []).append((s.status, s.status_since))
     for c in cats.values():

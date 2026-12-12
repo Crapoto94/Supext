@@ -117,7 +117,10 @@
   .rows li + li { border-top: 1px solid var(--line); }
   .rows li.ko { background: color-mix(in srgb, var(--critical-soft) 55%, transparent); }
   .rows li.warn { background: color-mix(in srgb, var(--warning-soft) 55%, transparent); }
+  .rows li.fp { background: color-mix(in srgb, var(--surch-soft) 60%, transparent); }
   .rows li.fp .r-title { text-decoration: line-through; color: var(--muted); }
+  .srow.s-surch { --c: var(--surch); border-color: color-mix(in srgb, var(--surch) 40%, var(--line)); }
+  .problem.s-surch { border-left-color: var(--surch); }
   .fp-form { margin-top: 6px; font-size: 13px; }
   .fp-form > summary { cursor: pointer; color: var(--muted); text-decoration: underline; width: max-content; }
   .fp-form form { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }
@@ -225,6 +228,8 @@
 
 {% set STATUT = {'ok': 'OK', 'warning': 'Avertissement', 'critical': 'Critique', 'unknown': 'Inconnu'} %}
 {% set ROW = {'vert': '', 'orange': 'warn', 'jaune': 'warn', 'rouge': 'ko', 'gris': ''} %}
+{% macro vs(x) %}{{ 'surch' if x.surcharge and x.status != 'critical' else x.status }}{% endmacro %}
+{% macro vl(x) %}{{ 'Faux positif déclaré · ' ~ STATUT[x.status] if x.surcharge and x.status != 'critical' else STATUT[x.status] }}{% endmacro %}
 {# Champs déjà montrés ailleurs dans une ligne de liste. #}
 {% set ROW_SKIP = ['nom', 'titre', 'feu', 'etat', 'groupe', 'derniere_remontee', 'derniere_mesure', 'site_code', 'ref', 'faux_positif', 'critique'] %}
 
@@ -260,7 +265,7 @@
       {% elif v is not mapping %}{% set _ = extra.append(v) %}{% endif %}
     {% endfor %}
     <li class="{{ 'fp' if fp else ROW.get(feu, '') }}">
-      <span class="dot d-{{ FEU_STATUS.get(feu, 'unknown') }}" title="{{ feu or 'état inconnu' }}"></span>
+      <span class="dot d-{{ 'surch' if fp else FEU_STATUS.get(feu, 'unknown') }}" title="{{ 'faux positif déclaré à la main' if fp else (feu or 'état inconnu') }}"></span>
       <div class="r-main">
         <div class="r-title">{{ it.get('nom') or it.get('titre') or it.values()|first }}</div>
         {% if extra %}<div class="r-sub">{{ extra|unique|join(' · ') }}</div>{% endif %}
@@ -405,8 +410,8 @@
 <section class="simple v-simple" data-expert="{{ 1 if expert else 0 }}" style="--n: {{ [doms|length, 1]|max }}; --r: {{ (([doms|length, 1]|max) + 2) // 3 }}" aria-label="État par domaine">
   <ul class="srows">
   {% for c in doms %}
-    <li><button type="button" class="srow s-{{ c.status }}" data-cible="dom-{{ c.category }}" onclick="versExpert(this.dataset.cible)"
-                aria-label="{{ c.category }} : {{ STATUT[c.status] }}{% if c.depuis %} {{ c.depuis }}{% endif %}. Voir le détail">
+    <li><button type="button" class="srow s-{{ vs(c) }}" data-cible="dom-{{ c.category }}" onclick="versExpert(this.dataset.cible)"
+                aria-label="{{ c.category }} : {{ vl(c) }}{% if c.depuis %} {{ c.depuis }}{% endif %}. Voir le détail">
       <span class="dot"></span>
       <span class="txt"><span class="nom">{{ c.category }}</span>{% if c.depuis %}<span class="sub">{{ c.depuis }}</span>{% endif %}</span>
     </button></li>
@@ -421,10 +426,10 @@
   <div class="section-head"><h2 id="t-pb">Incidents en cours</h2><span class="count">{{ nb_pb }}</span></div>
   <div class="problems">
   {% for p in problems %}
-    <article class="card problem s-{{ p.status }}">
+    <article class="card problem s-{{ vs(p) }}">
       <div class="problem-top">
         <div><h3>{{ p.name }}</h3>{% if p.category != p.name %}<div class="when">{{ p.category }}</div>{% endif %}</div>
-        <span class="pill p-{{ p.status }}">{{ STATUT[p.status] }}</span>
+        <span class="pill p-{{ vs(p) }}">{{ vl(p) }}</span>
       </div>
       <p class="msg">{{ p.message }}</p>
       <div class="when">Depuis {{ p.since }} ({{ p.since_dt|paris('%d/%m à %H:%M') }})</div>
@@ -453,9 +458,9 @@
     <details class="card domain" id="cat-{{ loop.index }}" data-id="{{ cle }}" {% if c.status != 'ok' %}open{% endif %}>
       <summary>
         <div class="d-head">
-          <span class="dot d-{{ c.status }}"></span>
+          <span class="dot d-{{ vs(c) }}"></span>
           <h3>{{ c.category }}</h3>
-          <span class="pill p-{{ c.status }}">{{ STATUT[c.status] }}</span>
+          <span class="pill p-{{ vs(c) }}">{{ vl(c) }}</span>
           {{ chevron() }}
         </div>
         {% for unite, agg in c.compteurs.items() %}
@@ -479,7 +484,7 @@
           {% if items|length > 1 or i.name != c.category %}
           <div class="check-head">
             <h4>{{ i.name }}</h4>
-            {% if items|length > 1 %}<span class="pill p-{{ i.status }}">{{ STATUT[i.status] }}</span>{% endif %}
+            {% if items|length > 1 or i.surcharge %}<span class="pill p-{{ vs(i) }}">{{ vl(i) }}</span>{% endif %}
           </div>
           {% endif %}
           <p class="msg" style="{{ 'margin-top:0' if items|length == 1 and i.name == c.category }}">{{ i.message }}</p>
@@ -514,10 +519,10 @@
   <p class="when" style="margin:0 0 8px">Orange ou inconnu : à surveiller, ce ne sont pas des incidents et ils ne déclenchent pas d'alerte.</p>
   <div class="problems">
   {% for p in attention %}
-    <article class="card problem s-{{ p.status }}">
+    <article class="card problem s-{{ vs(p) }}">
       <div class="problem-top">
         <div><h3>{{ p.name }}</h3>{% if p.category != p.name %}<div class="when">{{ p.category }}</div>{% endif %}</div>
-        <span class="pill p-{{ p.status }}">{{ STATUT[p.status] }}</span>
+        <span class="pill p-{{ vs(p) }}">{{ vl(p) }}</span>
       </div>
       <p class="msg">{{ p.message }}</p>
       <div class="when">Depuis {{ p.since }} ({{ p.since_dt|paris('%d/%m à %H:%M') }})</div>
