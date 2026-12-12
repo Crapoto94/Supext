@@ -69,6 +69,15 @@ class Surcharge(Base):
     vu_le: Mapped[datetime | None] = mapped_column(DateTime)
 
 
+class Reglage(Base):
+    """Réglage modifiable dans l'administration (ex. seuils en % des postes allumés hors horaires)."""
+
+    __tablename__ = "reglage"
+
+    cle: Mapped[str] = mapped_column(String(100), primary_key=True)
+    valeur: Mapped[str] = mapped_column(Text, default="")
+
+
 class CheckHistory(Base):
     """Un enregistrement par changement d'état (pas par mesure)."""
 

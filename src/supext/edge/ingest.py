@@ -10,12 +10,15 @@ from sqlalchemy.orm import Session
 from supext.common.models import CheckResult, IngestPayload, Status
 
 from .db import CheckHistory, CheckState, CoreHeartbeat, naive_utc
+from . import seuils
 from .surcharges import appliquer
 
 
 def apply_result(session: Session, r: CheckResult, now: datetime, core_id: str | None) -> CheckState:
     # Faux positifs déclarés à la main : appliqués avant tout (feu, règles d'alerte, historique).
     statut, message, details = appliquer(session, r.source, r.key, r.status, r.message, r.details, now)
+    # Seuils réglés dans l'administration (ex. % du parc allumé hors horaires).
+    statut, message, details = seuils.appliquer(session, r.key, statut, message, details)
     state = session.get(CheckState, (r.source, r.key))
     changed = state is None or state.status != statut.value
     if state is None:

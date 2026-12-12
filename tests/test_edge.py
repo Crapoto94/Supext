@@ -725,3 +725,26 @@ def test_listes_nominatives_reservees_au_mode_expert(client):
     client.post("/api/v1/ingest", json=p.model_dump(mode="json"), headers=AUTH)
     d = next(c for c in client.get("/api/v1/checks").json() if c["key"] == "indicateur:comptes_ad")["details"]
     assert "privilegies_inactifs_liste" not in d and d["comptes_total"] == 3
+
+
+def _postes_nuit(c, pct, ouvre=False):
+    p = IngestPayload(core_id="core-test", results=[CheckResult(
+        source="sante", key="indicateur:postes_nuit", name="Postes allumés hors horaires", category="Postes allumés hors horaires",
+        status=Status.OK, message="x", details={"heures_ouvrees": ouvre, "postes_allumes": 120, "parc_total": 1000, "pct_parc": pct})])
+    c.post("/api/v1/ingest", json=p.model_dump(mode="json"), headers=AUTH)
+    return next(x for x in c.get("/api/v1/checks").json() if x["key"] == "indicateur:postes_nuit")
+
+
+def test_seuils_postes_nuit_par_defaut_et_admin(expert_client):
+    assert _postes_nuit(expert_client, 9.9)["status"] == "ok"
+    assert _postes_nuit(expert_client, 12)["status"] == "warning"
+    assert _postes_nuit(expert_client, 25)["status"] == "critical"
+    assert _postes_nuit(expert_client, 25, ouvre=True)["status"] == "ok"
+    assert 'name="postes_nuit_orange_pct"' in expert_client.get("/parametres").text
+    r = expert_client.post("/parametres/seuils/enregistrer", data={"postes_nuit_orange_pct": "30", "postes_nuit_rouge_pct": "40"})
+    assert r.status_code in (200, 303)
+    etat = next(x for x in expert_client.get("/api/v1/checks").json() if x["key"] == "indicateur:postes_nuit")
+    assert etat["status"] == "ok" and etat["details"]["seuils_pct"] == {"orange": 30.0, "rouge": 40.0}   # 25 % < 30 % : recalculé
+    assert _postes_nuit(expert_client, 35)["status"] == "warning"
+    bad = expert_client.post("/parametres/seuils/enregistrer", data={"postes_nuit_orange_pct": "50", "postes_nuit_rouge_pct": "40"}, follow_redirects=False)
+    assert "rouge" in bad.headers.get("location", "")

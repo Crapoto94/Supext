@@ -170,6 +170,21 @@
 </section>
 
 {# ---- Mise à jour ------------------------------------------------------------ #}
+<section class="card card-pad block" id="seuils">
+  <header><h2>Seuils</h2></header>
+  <p class="lead" style="margin-top:12px">Postes allumés hors horaires (avant 7 h, après 20 h et le week-end), en pourcentage du parc de postes.
+    Le rouge est un incident : il déclenche les alertes.</p>
+  <form method="post" action="/parametres/seuils/enregistrer" class="stack">
+    <div class="row">
+      <label class="lbl grow" style="margin:0">Orange à partir de (%)
+        <input class="field" type="number" name="postes_nuit_orange_pct" min="0" max="100" step="0.5" value="{{ '%g'|format(reglages.postes_nuit_orange_pct) }}" required></label>
+      <label class="lbl grow" style="margin:0">Rouge à partir de (%)
+        <input class="field" type="number" name="postes_nuit_rouge_pct" min="0" max="100" step="0.5" value="{{ '%g'|format(reglages.postes_nuit_rouge_pct) }}" required></label>
+    </div>
+    <div><button class="btn primary" type="submit">Enregistrer</button></div>
+  </form>
+</section>
+
 <section class="card card-pad block" id="maj">
   <header><h2>Mise à jour</h2>
     <span class="pill {{ 'p-warning' if maj.en_cours else ('p-ok' if maj.installee else 'p-unknown') }}">{{ 'en cours' if maj.en_cours else ('disponible' if maj.installee else 'non installée') }}</span></header>

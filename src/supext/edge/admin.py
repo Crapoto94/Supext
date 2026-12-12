@@ -20,6 +20,7 @@ from collections import defaultdict
 
 from .db import AlertContact, AlertRule, CheckState, NotificationLog, naive_utc
 from .rules import STATUS_FR, Notification
+from . import seuils as seuils_kpi
 from .ui_rules import SEUILS, normalize_phone
 
 # L'accès au tableau de bord (ui_users) s'applique aussi ici, en plus du mot de passe Paramètres.
@@ -85,12 +86,13 @@ def parametres(request: Request, ok: str | None = None, err: str | None = None,
         contacts = list(session.scalars(select(AlertContact).order_by(AlertContact.name)))
         rules = list(session.scalars(select(AlertRule).order_by(AlertRule.name)))
         names = {f"{c.source}/{c.key}": c.name for c in session.scalars(select(CheckState))}
+        reglages = seuils_kpi.lire(session)
     sms = settings.notifiers.sms
     return templates.TemplateResponse(request, "parametres.html", {
         "ok": ok, "err": err, "settings": settings, "sms": sms, "logs": logs,
         "email_configured": settings.notifiers.email is not None, "mail": settings.notifiers.email,
         "contacts": contacts, "contacts_by_id": {c.id: c for c in contacts}, "rules": rules,
-        "check_names": names, "seuils": SEUILS, "maj": _etat_maj(request),
+        "check_names": names, "seuils": SEUILS, "maj": _etat_maj(request), "reglages": reglages,
     })
 
 
@@ -347,6 +349,23 @@ def rule_form(request: Request, rid: str):  # type: ignore[no-untyped-def]
         "rule": rule, "contacts": contacts, "by_cat": dict(sorted(by_cat.items())),
         "seuils": SEUILS, "status_fr": STATUS_FR,
     })
+
+
+@router.post("/parametres/seuils/enregistrer")
+def seuils_save(request: Request, postes_nuit_orange_pct: float = Form(...), postes_nuit_rouge_pct: float = Form(...)) -> RedirectResponse:
+    if r := _refuse(request):
+        return r
+    if not (0 <= postes_nuit_orange_pct <= 100 and 0 <= postes_nuit_rouge_pct <= 100):
+        return _back("Les seuils sont des pourcentages entre 0 et 100", ok=False, anchor="seuils")
+    if postes_nuit_rouge_pct < postes_nuit_orange_pct:
+        return _back("Le seuil rouge doit être supérieur ou égal au seuil orange", ok=False, anchor="seuils")
+    from .ingest import reappliquer
+    with request.app.state.sessions() as session, session.begin():
+        seuils_kpi.ecrire(session, {"postes_nuit_orange_pct": postes_nuit_orange_pct, "postes_nuit_rouge_pct": postes_nuit_rouge_pct})
+        session.flush()
+        for st in list(session.scalars(select(CheckState).where(CheckState.key == seuils_kpi.CLE_POSTES_NUIT))):
+            reappliquer(session, st.source, st.key, naive_utc())
+    return _back("Seuils enregistrés", anchor="seuils")
 
 
 @router.post("/parametres/regles/enregistrer")

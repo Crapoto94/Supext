@@ -93,7 +93,7 @@ templates.env.globals["LABELS"] = {
     "usager": "Usager", "lieu": "Lieu", "parc": "Parc", "comptes_total": "Comptes", "comptes_actifs": "Comptes actifs",
     "comptes_desactives": "Comptes désactivés", "verrouilles_24h": "Verrouillés en 24 h", "comptes_privilegies": "Comptes à privilèges",
     "privilegies_inactifs": "À privilèges inutilisés (90 j)", "privilegies_mdp_sans_expiration": "À privilèges, mot de passe sans expiration",
-    "inactifs_90j": "Inactifs depuis 90 j", "privilegies_inactifs_liste": "Comptes à privilèges inutilisés", "derniere_connexion": "Dernière connexion", "service": "Service", "detail": "Détail", "hote": "Hôte", "cpu_coeurs": "Cœurs", "cpu_ghz": "Puissance CPU (GHz)", "ram_utilisee_go": "RAM utilisée (Go)", "vm": "VM",
+    "inactifs_90j": "Inactifs depuis 90 j", "parc_total": "Postes du parc", "pct_parc": "Part du parc allumée (%)", "seuils_pct": "Seuils (%)", "privilegies_inactifs_liste": "Comptes à privilèges inutilisés", "derniere_connexion": "Dernière connexion", "service": "Service", "detail": "Détail", "hote": "Hôte", "cpu_coeurs": "Cœurs", "cpu_ghz": "Puissance CPU (GHz)", "ram_utilisee_go": "RAM utilisée (Go)", "vm": "VM",
     "ville_en_ligne": "Postes de la ville allumés", "ville_total": "Postes de la ville",
     "ecoles_en_ligne": "Postes des écoles allumés", "ecoles_total": "Postes des écoles",
     "veeam_jobs_total": "Jobs Veeam", "vm_protegees": "VM protégées", "vm_a_jour": "VM sauvegardées dans leur délai",
