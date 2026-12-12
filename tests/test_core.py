@@ -127,3 +127,11 @@ def test_sante_compteur_hyperviseur():
     from supext.core.connectors.sante import _compteur
     assert _compteur({"noeuds_total": 9, "noeuds_operationnels": 8}, "hyperviseur") == {
         "ok": 8, "total": 9, "unite": "nœuds opérationnels"}
+
+
+def test_sante_compteurs_nouveaux_kpi():
+    from supext.core.connectors.sante import _compteur
+    assert _compteur({"certificats_sites": 63, "sites_expires_ou_7j": 1, "sites_moins_30j": 1}, "certificats") == {
+        "ok": 61, "total": 63, "unite": "certificats de site valides"}
+    assert _compteur({"sources_total": 19, "sources_a_jour": 15}, "fraicheur")["ok"] == 15
+    assert _compteur({"comptes_total": 2641, "comptes_actifs": 2274}, "comptes_ad")["info"] is True

@@ -111,6 +111,14 @@ def _compteur(d: dict[str, Any], ind_id: str = "") -> dict[str, Any] | None:
             return {"ok": int(d.get("en_ligne", 0)), "total": int(d["total"]), "unite": "serveurs en ligne", "info": True}
         if ind_id == "postes" and "total" in d:
             return {"ok": int(d.get("en_ligne", 0)), "total": int(d["total"]), "unite": "postes allumés", "info": True}
+        if ind_id == "certificats" and "certificats_sites" in d:
+            t = int(d["certificats_sites"])
+            ko = int(d.get("sites_expires_ou_7j", 0) or 0) + int(d.get("sites_moins_30j", 0) or 0)
+            return {"ok": max(t - ko, 0), "total": t, "unite": "certificats de site valides"}
+        if ind_id == "fraicheur" and "sources_total" in d:
+            return {"ok": int(d.get("sources_a_jour", 0)), "total": int(d["sources_total"]), "unite": "sources à jour"}
+        if ind_id == "comptes_ad" and "comptes_total" in d:
+            return {"ok": int(d.get("comptes_actifs", 0)), "total": int(d["comptes_total"]), "unite": "comptes actifs", "info": True}
         if ind_id == "hyperviseur" and "noeuds_total" in d:
             return {"ok": int(d.get("noeuds_operationnels", 0)), "total": int(d["noeuds_total"]), "unite": "nœuds opérationnels"}
         if ind_id == "sauvegardes" and "vm_protegees" in d:
