@@ -235,6 +235,8 @@ def test_tableau_orange_en_point_d_attention(dispatcher):
     _ingest_indicateurs(c, Status.WARNING, internet=Status.CRITICAL)
     page = c.get("/?mode=expert").text
     assert "Incidents en cours" in page and "1 incident" in page and "1 point d'attention" in page
+    # Points d'attention en fin de page, après le détail des domaines
+    assert page.index('id="t-pb"') < page.index('id="t-dom"') < page.index('id="t-att"')
 
 
 # -- Surveillance du Core ------------------------------------------------------

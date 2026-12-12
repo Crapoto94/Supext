@@ -422,25 +422,6 @@
 </section>
 {% endif %}
 
-{% if attention %}
-<section class="section" aria-labelledby="t-att">
-  <div class="section-head"><h2 id="t-att">Points d'attention</h2><span class="count">{{ nb_att }}</span></div>
-  <p class="when" style="margin:0 0 8px">Orange ou inconnu : à surveiller, ce ne sont pas des incidents et ils ne déclenchent pas d'alerte.</p>
-  <div class="problems">
-  {% for p in attention %}
-    <article class="card problem s-{{ p.status }}">
-      <div class="problem-top">
-        <div><h3>{{ p.name }}</h3>{% if p.category != p.name %}<div class="when">{{ p.category }}</div>{% endif %}</div>
-        <span class="pill p-{{ p.status }}">{{ STATUT[p.status] }}</span>
-      </div>
-      <p class="msg">{{ p.message }}</p>
-      <div class="when">Depuis {{ p.since }} ({{ p.since_dt|paris('%d/%m à %H:%M') }})</div>
-    </article>
-  {% endfor %}
-  </div>
-</section>
-{% endif %}
-
 <section class="section" aria-labelledby="t-dom">
   <div class="section-head"><h2 id="t-dom">Domaines</h2><span class="count">{{ summary.categories|length }}</span></div>
   <div class="domains">
@@ -505,6 +486,24 @@
   {% endfor %}
   </div>
 </section>
+{% if attention %}
+<section class="section" aria-labelledby="t-att">
+  <div class="section-head"><h2 id="t-att">Points d'attention</h2><span class="count">{{ nb_att }}</span></div>
+  <p class="when" style="margin:0 0 8px">Orange ou inconnu : à surveiller, ce ne sont pas des incidents et ils ne déclenchent pas d'alerte.</p>
+  <div class="problems">
+  {% for p in attention %}
+    <article class="card problem s-{{ p.status }}">
+      <div class="problem-top">
+        <div><h3>{{ p.name }}</h3>{% if p.category != p.name %}<div class="when">{{ p.category }}</div>{% endif %}</div>
+        <span class="pill p-{{ p.status }}">{{ STATUT[p.status] }}</span>
+      </div>
+      <p class="msg">{{ p.message }}</p>
+      <div class="when">Depuis {{ p.since }} ({{ p.since_dt|paris('%d/%m à %H:%M') }})</div>
+    </article>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
 </div>
 {% endif %}
 
