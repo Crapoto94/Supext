@@ -107,3 +107,9 @@ def test_sante_base_desactivee_non_comptee():
     }]})
     assert r.status == Status.OK
     assert r.details["_compteur"] == {"ok": 4, "total": 4, "unite": "bases"}
+
+
+def test_sante_compteur_nas():
+    from supext.core.connectors.sante import _compteur
+    d = {"nas_total": 9, "nas_ok": 5, "nas_a_surveiller": 4, "nas_en_defaut": 0}
+    assert _compteur(d, "nas") == {"ok": 5, "total": 9, "unite": "NAS sans anomalie"}

@@ -118,6 +118,8 @@ def _compteur(d: dict[str, Any], ind_id: str = "") -> dict[str, Any] | None:
             return {"ok": int(d.get("vm_allumees", 0)), "total": int(d["vm_total"]), "unite": "VM allumées", "info": True}
         if ind_id == "bases_de_donnees" and "total" in d:
             return {"ok": int(d.get("joignables", 0)), "total": int(d["total"]), "unite": "bases"}
+        if ind_id == "nas" and "nas_total" in d:
+            return {"ok": int(d.get("nas_ok", 0)), "total": int(d["nas_total"]), "unite": "NAS sans anomalie"}
         if ind_id == "securite" and "sla_total" in d:
             total = int(d["sla_total"])
             return {"ok": max(total - int(d.get("sla_en_depassement", 0)), 0), "total": total, "unite": "SLA respectés"}
