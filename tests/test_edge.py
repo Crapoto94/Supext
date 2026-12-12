@@ -756,3 +756,16 @@ def test_indicateur_fraicheur_retire(client):
         status=Status.WARNING, message="x", details={"sources_total": 2})])
     client.post("/api/v1/ingest", json=p.model_dump(mode="json"), headers=AUTH)
     assert all(c["key"] != "indicateur:fraicheur" for c in client.get("/api/v1/checks").json())
+
+
+def test_postes_hors_horaires_bouton_attributaires(expert_client):
+    postes = [{"nom": "PO1", "groupe": "Ville", "usager": "DUPONT JEAN", "lieu": "Mairie"},
+              {"nom": "IAE01", "groupe": "Écoles", "usager": "sans usager GLPI", "lieu": "École Einstein"}]
+    p = IngestPayload(core_id="core-test", results=[CheckResult(
+        source="sante", key="indicateur:postes_nuit", name="Postes allumés hors horaires", category="Postes allumés hors horaires",
+        status=Status.OK, message="x", details={"heures_ouvrees": False, "postes_allumes": 2, "parc_total": 100, "pct_parc": 2,
+                                                 "postes_allumes_liste": postes})])
+    expert_client.post("/api/v1/ingest", json=p.model_dump(mode="json"), headers=AUTH)
+    html = expert_client.get("/").text
+    assert "Voir les 2 postes allumés et leurs attributaires" in html
+    assert "DUPONT JEAN · Mairie" in html and "Écoles · 1" in html

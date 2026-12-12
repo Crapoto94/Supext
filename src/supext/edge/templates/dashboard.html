@@ -196,6 +196,9 @@
   html:not([data-mode="expert"]) .hero .live { margin-left: 8px; }
 
   /* Repères : quatre pastilles lumineuses */
+  details.list > summary.sum-btn { justify-content: space-between; }
+  details.list > summary.sum-btn .btn { pointer-events: none; min-height: 40px; }
+  details.list[open] > summary.sum-btn .btn { opacity: .8; }
   .reperes { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(var(--nr, 4), minmax(0, 1fr)); gap: 8px; }
   .repere.lien { cursor: pointer; }
   .repere { --c: var(--unknown); min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
@@ -342,10 +345,15 @@
   {% endif %}
 {% endmacro %}
 
+{% set LISTES_BOUTON = {'postes_allumes_liste': 'Voir les {n} postes allumés et leurs attributaires'} %}
 {% macro render_list(k, items, cle, chk=none, surch=false) %}
   {% set ko = [] %}{% for it in items if it is mapping and it.get('feu') not in (none, 'vert') and not it.get('faux_positif') %}{% set _ = ko.append(it) %}{% endfor %}
   {% set mappings = items|select('mapping')|list %}
   <details class="list" data-id="{{ cle }}-{{ k }}" {% if (ko and items|length <= 30) or k in ("majeurs_liste", "derniers_tickets") %}open{% endif %}>
+    {% if k in LISTES_BOUTON %}
+    {# Liste longue et nominative (mode expert) : ouverte à la demande, par un vrai bouton. #}
+    <summary class="sum-btn"><span class="btn sm">{{ LISTES_BOUTON[k]|replace('{n}', items|length|string) }}</span>{{ chevron() }}</summary>
+    {% else %}
     <summary>
       <span>{{ label(k) }}</span><span class="n num">{{ items|length }}</span>
       {% set rouges = ko|selectattr('feu', 'equalto', 'rouge')|list %}
@@ -353,6 +361,7 @@
       {% if ko|length > rouges|length and k != 'derniers_tickets' %}<span class="pill p-warning">{{ ko|length - rouges|length }} à surveiller</span>{% endif %}
       {{ chevron() }}
     </summary>
+    {% endif %}
     {% if items|length > 12 %}
     <div class="tools"><input class="field filtre" type="search" placeholder="Rechercher dans {{ items|length }} éléments…"
          aria-label="Filtrer la liste {{ label(k) }}" data-id="{{ cle }}-{{ k }}" oninput="filtrer(this)"></div>
