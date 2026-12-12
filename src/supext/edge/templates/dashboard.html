@@ -310,6 +310,15 @@
       {% elif c == 'demandeur' %}{% set _ = extra.append('Demandé par ' ~ v) %}
       {% elif c == 'ouvert_le' and v is string %}{% set _ = extra.append('Ouvert le ' ~ v|paris('%d/%m/%Y %H:%M')) %}
       {% elif c == 'temps_ms' %}{% set _ = extra.append(v ~ ' ms') %}
+      {# Chiffres lisibles : « CPU 60 % », « RAM 57 % (300/512 Go) », « 16 cœurs »… #}
+      {% elif c.endswith('_pct') and v is number %}{% set _ = extra.append((label(c)|string|replace(' (%)', '')) ~ ' ' ~ ('%.0f'|format(v)) ~ ' %' ~ ((' (' ~ it.ram_utilisee_go ~ '/' ~ it.ram_go ~ ' Go)') if c == 'ram_pct' and it.get('ram_go') is not none and it.get('ram_utilisee_go') is not none else '')) %}
+      {% elif c in ('ram_go', 'ram_utilisee_go') and it.get('ram_pct') is not none %}
+      {% elif c == 'cpu_coeurs' %}{% set _ = extra.append(v ~ ' cœurs') %}
+      {% elif c == 'cpu_ghz' %}{% set _ = extra.append(v ~ ' GHz') %}
+      {% elif c == 'vm' and v is number %}{% set _ = extra.append(v ~ ' VM allumée' ~ ('s' if v > 1 else '')) %}
+      {% elif c == 'capacite_to' %}{% set _ = extra.append(v ~ ' To') %}
+      {% elif v is sameas true %}{% set _ = extra.append(label(c)) %}
+      {% elif v is sameas false %}{% set _ = extra.append('sans ' ~ label(c)) %}
       {% elif v is not mapping %}{% set _ = extra.append(v) %}{% endif %}
     {% endfor %}
     <li class="{{ 'fp' if fp else ROW.get(feu, '') }}">

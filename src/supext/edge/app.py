@@ -82,7 +82,7 @@ templates.env.globals["LABELS"] = {
     "marge_perte_noeud_go": "Marge RAM si un nœud tombe (Go)", "vsan_pct": "Remplissage vSAN (%)",
     "vm_avec_snapshot": "VM avec snapshot", "noeuds": "Nœuds", "clusters": "Clusters", "datastores": "Datastores",
     "cpu_pct": "CPU (%)", "ram_pct": "RAM (%)", "ram_go": "RAM (Go)", "ha": "HA", "drs": "DRS",
-    "capacite_to": "Capacité (To)", "cluster": "Cluster",
+    "capacite_to": "Capacité (To)", "cluster": "Cluster", "cpu_coeurs": "Cœurs", "cpu_ghz": "Puissance CPU (GHz)", "ram_utilisee_go": "RAM utilisée (Go)", "vm": "VM",
     "ville_en_ligne": "Postes de la ville allumés", "ville_total": "Postes de la ville",
     "ecoles_en_ligne": "Postes des écoles allumés", "ecoles_total": "Postes des écoles",
     "veeam_jobs_total": "Jobs Veeam", "vm_protegees": "VM protégées", "vm_a_jour": "VM sauvegardées dans leur délai",

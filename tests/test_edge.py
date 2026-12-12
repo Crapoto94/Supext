@@ -705,3 +705,14 @@ def test_pourquoi_et_session_d_une_semaine(expert_client):
     html = expert_client.get("/").text
     assert "Pourquoi cet avertissement" in html and "110 poste(s) encore sous Windows 10" in html
     assert "<li>NAS-FTP : jamais relevé</li>" in html and "<li>NAS-OK" not in html   # repli : éléments en anomalie
+
+
+def test_noeuds_hyperviseur_lisibles(expert_client):
+    noeuds = [{"nom": "vxrail01", "modele": "VxRail S670", "feu": "vert", "etat": "normal", "cpu_pct": 59.9, "ram_pct": 57.2,
+               "cpu_coeurs": 16, "cpu_ghz": 46.3, "ram_utilisee_go": 293, "ram_go": 511, "vm": 18}]
+    p = IngestPayload(core_id="core-test", results=[CheckResult(
+        source="sante", key="indicateur:hyperviseur", name="Hyperviseur", category="Hyperviseur", status=Status.OK,
+        message="9/9", details={"noeuds_total": 1, "noeuds": noeuds})])
+    expert_client.post("/api/v1/ingest", json=p.model_dump(mode="json"), headers=AUTH)
+    html = expert_client.get("/").text
+    assert "CPU 60 % · RAM 57 % (293/511 Go) · 16 cœurs · 46.3 GHz · 18 VM allumées" in html
