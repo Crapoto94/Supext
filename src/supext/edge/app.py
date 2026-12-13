@@ -127,7 +127,7 @@ templates.env.globals["LABELS"] = {
     "sources_en_retard": "Sources en retard ou en erreur", "sources": "Sources", "derniere_mise_a_jour": "Dernière mise à jour",
     "age": "Âge", "heures_ouvrees": "Heures ouvrées", "postes_allumes": "Postes allumés", "ville": "Ville", "ecoles": "Écoles",
     "sans_usager": "Sans usager GLPI", "source_attribution": "Source de l'attribution", "postes_allumes_liste": "Postes allumés",
-    "usager": "Usager", "email": "Adresse mail", "groupe": "Parc", "lieu": "Lieu", "parc": "Parc", "comptes_total": "Comptes", "comptes_actifs": "Comptes actifs",
+    "usager": "Usager", "email": "Adresse mail", "dernier_utilisateur": "Dernier utilisateur connecté (Studio IRS)", "collecte_le": "Collecte Studio IRS du", "groupe": "Parc", "lieu": "Lieu", "parc": "Parc", "comptes_total": "Comptes", "comptes_actifs": "Comptes actifs",
     "comptes_desactives": "Comptes désactivés", "verrouilles_24h": "Verrouillés en 24 h", "comptes_privilegies": "Comptes à privilèges",
     "privilegies_inactifs": "À privilèges inutilisés (90 j)", "privilegies_mdp_sans_expiration": "À privilèges, mot de passe sans expiration",
     "inactifs_90j": "Inactifs depuis 90 j", "parc_total": "Postes du parc", "pct_parc": "Part du parc allumée (%)", "seuils_pct": "Seuils (%)", "privilegies_inactifs_liste": "Comptes à privilèges inutilisés", "derniere_connexion": "Dernière connexion", "service": "Service", "detail": "Détail", "hote": "Hôte", "cpu_coeurs": "Cœurs", "cpu_ghz": "Puissance CPU (GHz)", "ram_utilisee_go": "RAM utilisée (Go)", "vm": "VM",
